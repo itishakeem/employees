@@ -1,0 +1,178 @@
+{
+  "name": "BDS-001 Weekly Discovery Summary",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "triggerAtDay": [5],
+              "triggerAtHour": 17,
+              "triggerAtMinute": 0
+            }
+          ]
+        }
+      },
+      "id": "node-cron-trigger",
+      "name": "Cron: Friday 17:00 UTC",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bds001/weekly-summary/generate",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-manual-webhook-trigger",
+      "name": "Webhook: Manual Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 500],
+      "webhookId": "bds001-weekly-summary-manual"
+    },
+    {
+      "parameters": {
+        "mode": "mergeByIndex"
+      },
+      "id": "node-merge-triggers",
+      "name": "Merge Triggers",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [420, 400]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Compute week_start (Monday) and week_end (Friday) from today\nconst now = new Date();\nconst dayOfWeek = now.getUTCDay(); // 0=Sun, 1=Mon, ..., 5=Fri, 6=Sat\nconst daysToMonday = dayOfWeek === 0 ? -6 : 1 - dayOfWeek;\nconst monday = new Date(now);\nmonday.setUTCDate(now.getUTCDate() + daysToMonday);\nmonday.setUTCHours(0, 0, 0, 0);\nconst friday = new Date(monday);\nfriday.setUTCDate(monday.getUTCDate() + 4);\n\nreturn [{\n  json: {\n    week_start: monday.toISOString().slice(0, 10),\n    week_end: friday.toISOString().slice(0, 10)\n  }\n}];"
+      },
+      "id": "node-compute-week-range",
+      "name": "Compute Week Range",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [620, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/weekly-summary/generate",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "week_start", "value": "={{ $json.week_start }}" },
+            { "name": "week_end", "value": "={{ $json.week_end }}" }
+          ]
+        },
+        "options": { "timeout": 300000 }
+      },
+      "id": "node-generate-summary",
+      "name": "Generate Weekly Summary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [820, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "summary-success-check",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "success",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-success-check",
+      "name": "Summary Generated?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1020, 400]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "fromEmail": "bds001@technova.internal",
+        "toEmail": "={{ $env.ESCALATION_EMAIL }}",
+        "subject": "=[BDS-001] Weekly Discovery Summary — {{ $json.week_start }} to {{ $json.week_end }}",
+        "emailType": "text",
+        "message": "=BDS-001 Weekly Discovery Summary\n\nPeriod: {{ $json.week_start }} – {{ $json.week_end }}\n\n📊 PRODUCTIVITY\nCompanies researched: {{ $json.summary.productivity.companies_researched }}\nReports completed: {{ $json.summary.productivity.reports_completed }}\nReports failed: {{ $json.summary.productivity.reports_failed }}\n\n🎯 QUALITY\nAverage confidence: {{ ($json.summary.quality.average_confidence_score * 100).toFixed(1) }}%\n\n🔄 METHODOLOGY IMPROVEMENTS\n{{ $json.summary.methodology_improvements.map((m, i) => (i + 1) + '. ' + m).join('\\n') }}\n\n📋 ICP ASSESSMENT\n{{ $json.summary.icp_quality_assessment }}\n\n📈 TOP BOTTLENECK CATEGORIES\n{{ ($json.summary.top_bottleneck_categories || []).join(', ') }}\n\n🚨 ESCALATIONS THIS WEEK\nTotal: {{ $json.summary.escalation_summary.total_escalations }}\n\n---\nFull report available in the BDS-001 admin dashboard."
+      },
+      "id": "node-send-summary-email",
+      "name": "Send Summary to Sales Manager",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [1220, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"success\", \"week_start\": $json.week_start, \"week_end\": $json.week_end, \"summary_id\": $json.summary.summary_id, \"message\": \"Weekly summary generated and delivered\" } }}"
+      },
+      "id": "node-success-response",
+      "name": "Response: Summary Complete",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1420, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"error\", \"week_start\": $json.week_start, \"message\": \"Weekly summary generation failed\", \"error\": $json.error } }}"
+      },
+      "id": "node-error-response",
+      "name": "Response: Generation Failed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1220, 500]
+    }
+  ],
+  "connections": {
+    "Cron: Friday 17:00 UTC": {
+      "main": [
+        [{ "node": "Merge Triggers", "type": "main", "index": 0 }]
+      ]
+    },
+    "Webhook: Manual Trigger": {
+      "main": [
+        [{ "node": "Merge Triggers", "type": "main", "index": 1 }]
+      ]
+    },
+    "Merge Triggers": {
+      "main": [
+        [{ "node": "Compute Week Range", "type": "main", "index": 0 }]
+      ]
+    },
+    "Compute Week Range": {
+      "main": [
+        [{ "node": "Generate Weekly Summary", "type": "main", "index": 0 }]
+      ]
+    },
+    "Generate Weekly Summary": {
+      "main": [
+        [{ "node": "Summary Generated?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Summary Generated?": {
+      "main": [
+        [{ "node": "Send Summary to Sales Manager", "type": "main", "index": 0 }],
+        [{ "node": "Response: Generation Failed", "type": "main", "index": 0 }]
+      ]
+    },
+    "Send Summary to Sales Manager": {
+      "main": [
+        [{ "node": "Response: Summary Complete", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": ["bds-001", "weekly-summary", "reporting"]
+}

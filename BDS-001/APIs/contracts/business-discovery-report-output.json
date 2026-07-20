@@ -1,0 +1,226 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bds-001/business-discovery-report-output",
+  "title": "BDS-001 Business Discovery Report Output",
+  "description": "Output contract for a completed Business Discovery Report delivered to the Sales Manager. Corresponds to FR-020 and all 8 Definition-of-Success questions (spec.md §16 of blueprint).",
+  "type": "object",
+  "required": [
+    "report_id",
+    "assignment_id",
+    "company_overview",
+    "business_operations",
+    "decision_makers",
+    "workflow_analysis",
+    "bottleneck_analysis",
+    "ai_opportunity_analysis",
+    "recommended_digital_employee",
+    "roi_estimate",
+    "executive_summary",
+    "personalized_outreach_insights",
+    "overall_confidence_score",
+    "completion_status",
+    "evidence_index",
+    "generated_at"
+  ],
+  "properties": {
+    "report_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "assignment_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "company_overview": {
+      "type": "object",
+      "description": "Answers: What does the company do?",
+      "required": ["company_name", "company_domain", "industry", "products_services", "revenue_model", "customer_segments", "company_size_estimate", "growth_stage"],
+      "properties": {
+        "company_name": { "type": "string" },
+        "company_domain": { "type": "string" },
+        "industry": { "type": "string" },
+        "products_services": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "revenue_model": { "type": "string" },
+        "customer_segments": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "company_size_estimate": { "type": "string" },
+        "growth_stage": { "type": "string", "enum": ["startup", "growth", "established", "enterprise"] },
+        "confidence_score": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "business_operations": {
+      "type": "object",
+      "description": "Answers: How does the business operate?",
+      "required": ["workflow_summary", "customer_journey_summary", "communication_methods", "administrative_processes"],
+      "properties": {
+        "workflow_summary": { "type": "string" },
+        "customer_journey_summary": { "type": "string" },
+        "communication_methods": { "type": "array", "items": { "type": "string" } },
+        "administrative_processes": { "type": "array", "items": { "type": "string" } },
+        "confidence_score": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "decision_makers": {
+      "type": "array",
+      "description": "Answers: Who makes decisions?",
+      "items": {
+        "type": "object",
+        "required": ["full_name", "role", "role_category", "source_url", "confidence_score"],
+        "properties": {
+          "full_name": { "type": "string" },
+          "role": { "type": "string" },
+          "role_category": {
+            "type": "string",
+            "enum": ["founder", "ceo", "owner", "director", "operations_manager", "department_manager", "other"]
+          },
+          "linkedin_url": { "type": "string" },
+          "public_contact_info": { "type": "string" },
+          "source_url": { "type": "string" },
+          "confidence_score": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "workflow_analysis": {
+      "type": "object",
+      "description": "Answers: What repetitive work exists?",
+      "required": ["manual_workflows", "repetitive_processes", "evidence_sources"],
+      "properties": {
+        "manual_workflows": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+        "repetitive_processes": { "type": "array", "items": { "type": "string" } },
+        "evidence_sources": { "type": "array", "items": { "$ref": "#/$defs/SourceCitation" }, "minItems": 1 },
+        "confidence_score": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "bottleneck_analysis": {
+      "type": "array",
+      "description": "Answers: What bottlenecks exist?",
+      "items": {
+        "type": "object",
+        "required": ["description", "bottleneck_category", "business_impact", "evidence", "severity", "confidence_score"],
+        "properties": {
+          "description": { "type": "string" },
+          "bottleneck_category": {
+            "type": "string",
+            "enum": ["manual_data_entry", "repetitive_admin", "communication_delay", "slow_approval", "data_duplication", "customer_response", "sales_inefficiency", "other"]
+          },
+          "business_impact": { "type": "string" },
+          "evidence": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/SourceCitation" },
+            "minItems": 1,
+            "description": "REQUIRED: at least 1 evidence source. Bottleneck MUST NOT be reported without evidence."
+          },
+          "severity": { "type": "string", "enum": ["high", "medium", "low"] },
+          "confidence_score": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "ai_opportunity_analysis": {
+      "type": "array",
+      "description": "Answers: Where can AI create measurable value?",
+      "items": {
+        "type": "object",
+        "required": ["bottleneck_reference", "recommended_capability", "value_dimensions", "expected_business_outcome", "priority", "confidence_score"],
+        "properties": {
+          "bottleneck_reference": { "type": "string", "description": "Description of the linked bottleneck" },
+          "recommended_capability": {
+            "type": "string",
+            "description": "Business capability — NOT a technology product name"
+          },
+          "value_dimensions": {
+            "type": "array",
+            "items": { "type": "string", "enum": ["time_savings", "cost_reduction", "accuracy_improvement", "revenue_increase", "customer_experience"] },
+            "minItems": 1
+          },
+          "expected_business_outcome": { "type": "string" },
+          "priority": { "type": "string", "enum": ["high", "medium", "low"] },
+          "confidence_score": { "type": "number", "minimum": 0, "maximum": 1 }
+        }
+      }
+    },
+    "recommended_digital_employee": {
+      "type": "object",
+      "description": "Answers: Which Digital Employee should TechNova recommend?",
+      "properties": {
+        "digital_employee_name": { "type": "string" },
+        "recommended_capability": { "type": "string" },
+        "justification": {
+          "type": "string",
+          "description": "Answers: Why this recommendation, why now, why this employee, what evidence supports it?"
+        },
+        "confidence_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "not_applicable": {
+          "type": "boolean",
+          "description": "Set to true when no qualifying opportunity was found"
+        },
+        "not_applicable_rationale": {
+          "type": "string",
+          "description": "Required when not_applicable = true"
+        }
+      }
+    },
+    "roi_estimate": {
+      "type": "object",
+      "description": "Answers: Why is this recommendation justified? (business value dimension)",
+      "properties": {
+        "time_saved_description": { "type": "string" },
+        "cost_reduction_description": { "type": "string" },
+        "efficiency_gain_description": { "type": "string" },
+        "revenue_opportunity_description": { "type": "string" },
+        "assumptions": {
+          "type": "array",
+          "items": { "type": "string" },
+          "minItems": 1,
+          "description": "Required: at least 1 documented assumption"
+        },
+        "confidence_score": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "executive_summary": {
+      "type": "string",
+      "minLength": 50,
+      "description": "3–5 sentence summary for the Sales Manager covering company, top bottleneck, recommendation, and expected value"
+    },
+    "personalized_outreach_insights": {
+      "type": "string",
+      "minLength": 20,
+      "description": "Specific angles and hooks the Sales Team can use to personalise outreach to this company"
+    },
+    "overall_confidence_score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Weighted average confidence score across all report sections"
+    },
+    "completion_status": {
+      "type": "string",
+      "enum": ["complete", "rework_required", "needs_validation"],
+      "description": "Only 'complete' means all 10 definition-of-completion criteria passed"
+    },
+    "evidence_index": {
+      "type": "array",
+      "description": "Consolidated index of all sources cited in this report",
+      "items": { "$ref": "#/$defs/SourceCitation" },
+      "minItems": 1
+    },
+    "generated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "$defs": {
+    "SourceCitation": {
+      "type": "object",
+      "required": ["url", "title", "retrieved_at", "source_type", "recency_months"],
+      "properties": {
+        "url": { "type": "string" },
+        "title": { "type": "string" },
+        "retrieved_at": { "type": "string", "format": "date-time" },
+        "source_type": {
+          "type": "string",
+          "enum": ["official_site", "news", "industry_report", "social", "directory", "other"]
+        },
+        "recency_months": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

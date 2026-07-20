@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bds-001/weekly-summary-output",
+  "title": "BDS-001 Weekly Discovery Summary Output",
+  "description": "Output contract for the Weekly Discovery Summary. Corresponds to FR-021 and User Story 6.",
+  "type": "object",
+  "required": ["summary_id","week_start","week_end","productivity","quality","industries_covered","escalation_summary","methodology_improvements","icp_quality_assessment","generated_at"],
+  "properties": {
+    "summary_id": { "type": "string", "format": "uuid" },
+    "week_start": { "type": "string", "format": "date" },
+    "week_end": { "type": "string", "format": "date" },
+    "productivity": {
+      "type": "object",
+      "required": ["companies_researched","reports_completed","reports_failed","assignments_received"],
+      "properties": {
+        "companies_researched": { "type": "integer", "minimum": 0 },
+        "reports_completed": { "type": "integer", "minimum": 0 },
+        "reports_failed": { "type": "integer", "minimum": 0 },
+        "assignments_received": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "quality": {
+      "type": "object",
+      "required": ["average_confidence_score"],
+      "properties": {
+        "average_confidence_score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "reports_below_confidence_threshold": { "type": "integer", "minimum": 0 },
+        "evidence_coverage_rate": { "type": "number", "minimum": 0, "maximum": 1 }
+      }
+    },
+    "industries_covered": { "type": "array", "items": { "type": "string" } },
+    "top_bottleneck_categories": { "type": "array", "items": { "type": "string" } },
+    "top_opportunity_types": { "type": "array", "items": { "type": "string" } },
+    "escalation_summary": {
+      "type": "object",
+      "required": ["total_escalations"],
+      "properties": {
+        "total_escalations": { "type": "integer", "minimum": 0 },
+        "by_reason_code": { "type": "object", "additionalProperties": { "type": "integer" } },
+        "resolved": { "type": "integer", "minimum": 0 },
+        "pending": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "failed_discovery_analysis": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["assignment_id","company_name","failure_reason"],
+        "properties": {
+          "assignment_id": { "type": "string", "format": "uuid" },
+          "company_name": { "type": "string" },
+          "failure_reason": { "type": "string" }
+        }
+      }
+    },
+    "methodology_improvements": { "type": "array", "items": { "type": "string" }, "minItems": 1 },
+    "icp_quality_assessment": { "type": "string", "minLength": 20 },
+    "learning_updates": { "type": "array", "items": { "type": "string" } },
+    "generated_at": { "type": "string", "format": "date-time" }
+  },
+  "additionalProperties": false
+}

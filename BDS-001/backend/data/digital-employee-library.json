@@ -1,0 +1,72 @@
+[
+  {
+    "id": "de-appt-scheduler-001",
+    "name": "Appointment Scheduler",
+    "capability": "appointment_scheduling",
+    "description": "Automates appointment booking, confirmation, and rescheduling workflows. Eliminates manual back-and-forth for service businesses.",
+    "applicable_bottleneck_categories": ["manual_scheduling", "communication_delays", "repetitive_admin"],
+    "expected_roi_category": "high",
+    "typical_industries": ["healthcare", "legal", "professional_services", "beauty", "fitness"],
+    "example_use_cases": [
+      "Clinic patient appointment booking via website chatbot",
+      "Law firm consultation scheduling without receptionist",
+      "Physio practice sending automated reminders and confirmations"
+    ]
+  },
+  {
+    "id": "de-invoice-processor-001",
+    "name": "Invoice Processor",
+    "capability": "invoice_processing",
+    "description": "Automates invoice data extraction, validation, and routing. Reduces manual data entry for accounts payable and receivable.",
+    "applicable_bottleneck_categories": ["manual_data_entry", "payment_delays", "repetitive_admin"],
+    "expected_roi_category": "high",
+    "typical_industries": ["professional_services", "construction", "manufacturing", "retail"],
+    "example_use_cases": [
+      "Extracting line items from supplier invoices into accounting software",
+      "Matching purchase orders to invoices automatically",
+      "Flagging discrepancies for human review"
+    ]
+  },
+  {
+    "id": "de-customer-enquiry-handler-001",
+    "name": "Customer Enquiry Handler",
+    "capability": "customer_enquiry_handling",
+    "description": "Handles first-line customer enquiries via email or web chat. Triages, responds to FAQs, and escalates complex queries to humans.",
+    "applicable_bottleneck_categories": ["communication_delays", "manual_triage", "repetitive_customer_service"],
+    "expected_roi_category": "medium",
+    "typical_industries": ["healthcare", "legal", "retail", "hospitality", "professional_services"],
+    "example_use_cases": [
+      "Answering clinic FAQs about services, opening hours, pricing",
+      "Triaging inbound email enquiries by urgency and topic",
+      "Providing instant web chat responses outside business hours"
+    ]
+  },
+  {
+    "id": "de-report-generator-001",
+    "name": "Report Generator",
+    "capability": "report_generation",
+    "description": "Automates creation of recurring business reports (weekly summaries, compliance reports, performance dashboards) from structured data sources.",
+    "applicable_bottleneck_categories": ["manual_reporting", "repetitive_admin", "data_aggregation"],
+    "expected_roi_category": "medium",
+    "typical_industries": ["healthcare", "legal", "financial_services", "construction", "manufacturing"],
+    "example_use_cases": [
+      "Weekly patient throughput report for clinic managers",
+      "Monthly compliance summary for regulated businesses",
+      "Automated KPI dashboard from CRM and ops data"
+    ]
+  },
+  {
+    "id": "de-lead-qualifier-001",
+    "name": "Lead Qualifier",
+    "capability": "lead_qualification",
+    "description": "Qualifies inbound leads against ICP criteria before passing to sales. Reduces time spent on unqualified prospects.",
+    "applicable_bottleneck_categories": ["manual_triage", "sales_process_inefficiency", "repetitive_admin"],
+    "expected_roi_category": "variable",
+    "typical_industries": ["professional_services", "b2b_services", "technology", "construction"],
+    "example_use_cases": [
+      "Scoring inbound web enquiries against ICP criteria",
+      "Gathering qualifying information before sales call",
+      "Routing high-value leads directly to senior sales staff"
+    ]
+  }
+]

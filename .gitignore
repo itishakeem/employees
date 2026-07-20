@@ -1,0 +1,48 @@
+# Secrets
+.env
+*.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+
+# Testing / coverage
+.pytest_cache/
+.coverage
+htmlcov/
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Empty OS-locked stub left after dashboard/ was moved to frontend/
+# Delete manually via Explorer or on next Windows restart
+dashboard/
+
+# Next.js
+frontend/.next/
+frontend/node_modules/
+
+# Python caches inside backend
+BDS-001/backend/__pycache__/
+BDS-001/backend/**/__pycache__/
+BDS-001/backend/.pytest_cache/
+
+# n8n exports (large JSON, tracked separately)
+*.n8n.json.bak

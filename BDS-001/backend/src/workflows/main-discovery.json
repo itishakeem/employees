@@ -1,0 +1,565 @@
+{
+  "name": "BDS-001 Main Discovery Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bds001/assignment/start",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-webhook-trigger",
+      "name": "Webhook: Receive Assignment",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 400],
+      "webhookId": "bds001-assignment-start"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/stage/01/receive",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "assignment_input", "value": "={{ $json }}" }
+          ]
+        },
+        "options": { "timeout": 60000 }
+      },
+      "id": "node-stage-01",
+      "name": "Stage 1: Receive Assignment",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "escalation-check-01",
+              "leftValue": "={{ $json.escalated }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-escalation-check-01",
+      "name": "Escalation Check: Stage 1",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [620, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/escalation/notify",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "assignment_id", "value": "={{ $json.assignment_id }}" },
+            { "name": "stage", "value": "={{ $json.stage }}" },
+            { "name": "reason", "value": "={{ $json.escalation_reason }}" }
+          ]
+        },
+        "options": { "timeout": 30000 }
+      },
+      "id": "node-escalation-notify",
+      "name": "Escalation: Notify Human",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [820, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"escalated\", \"assignment_id\": $json.assignment_id, \"message\": \"Assignment escalated for human review\" } }}"
+      },
+      "id": "node-escalation-response",
+      "name": "Response: Escalated",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1020, 200]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/stage/02/discover",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "assignment_id", "value": "={{ $json.assignment_id }}" },
+            { "name": "icp_id", "value": "={{ $json.research_plan.icp_id ?? $json.assignment_input.icp_id }}" },
+            { "name": "research_plan", "value": "={{ $json.research_plan }}" }
+          ]
+        },
+        "options": { "timeout": 120000 }
+      },
+      "id": "node-stage-02",
+      "name": "Stage 2: Company Discovery",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [820, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "escalation-check-02",
+              "leftValue": "={{ $json.escalated }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-escalation-check-02",
+      "name": "Escalation Check: Stage 2",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1020, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/stage/03/qualify",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "assignment_id", "value": "={{ $json.assignment_id }}" },
+            { "name": "candidates_created", "value": "={{ $json.candidates_created }}" }
+          ]
+        },
+        "options": { "timeout": 120000 }
+      },
+      "id": "node-stage-03",
+      "name": "Stage 3: Company Qualification",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1220, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "escalation-check-03",
+              "leftValue": "={{ $json.escalated }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-escalation-check-03",
+      "name": "Escalation Check: Stage 3",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1420, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/stage/04/research",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "assignment_id", "value": "={{ $json.assignment_id }}" },
+            { "name": "qualified_company_id", "value": "={{ $json.qualified_companies[0].id }}" }
+          ]
+        },
+        "options": { "timeout": 180000 }
+      },
+      "id": "node-stage-04",
+      "name": "Stage 4: Business Research",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1620, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "escalation-check-04",
+              "leftValue": "={{ $json.escalated }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-escalation-check-04",
+      "name": "Escalation Check: Stage 4",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1820, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/stage/05/decision-makers",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "assignment_id", "value": "={{ $json.assignment_id }}" },
+            { "name": "business_profile_id", "value": "={{ $json.business_profile_id }}" },
+            { "name": "qualified_company_id", "value": "={{ $json.qualified_company_id }}" }
+          ]
+        },
+        "options": { "timeout": 120000 }
+      },
+      "id": "node-stage-05",
+      "name": "Stage 5: Decision Maker ID",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2020, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "escalation-check-05",
+              "leftValue": "={{ $json.escalated }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-escalation-check-05",
+      "name": "Escalation Check: Stage 5",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2220, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/stage/06/analyse",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "assignment_id", "value": "={{ $json.assignment_id }}" },
+            { "name": "business_profile_id", "value": "={{ $json.business_profile_id }}" },
+            { "name": "qualified_company_id", "value": "={{ $json.qualified_company_id }}" }
+          ]
+        },
+        "options": { "timeout": 180000 }
+      },
+      "id": "node-stage-06",
+      "name": "Stage 6: Business Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2420, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "escalation-check-06",
+              "leftValue": "={{ $json.escalated }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-escalation-check-06",
+      "name": "Escalation Check: Stage 6",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [2620, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/stage/07/bottlenecks",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "assignment_id", "value": "={{ $json.assignment_id }}" },
+            { "name": "business_profile_id", "value": "={{ $json.business_profile_id }}" },
+            { "name": "qualified_company_id", "value": "={{ $json.qualified_company_id }}" }
+          ]
+        },
+        "options": { "timeout": 120000 }
+      },
+      "id": "node-stage-07",
+      "name": "Stage 7: Bottleneck ID",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2820, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "escalation-check-07",
+              "leftValue": "={{ $json.escalated }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-escalation-check-07",
+      "name": "Escalation Check: Stage 7",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [3020, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/stage/08/opportunities",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "assignment_id", "value": "={{ $json.assignment_id }}" },
+            { "name": "bottleneck_count", "value": "={{ $json.bottleneck_count }}" },
+            { "name": "qualified_company_id", "value": "={{ $json.qualified_company_id }}" }
+          ]
+        },
+        "options": { "timeout": 120000 }
+      },
+      "id": "node-stage-08",
+      "name": "Stage 8: AI Opportunity Analysis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3220, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "escalation-check-08",
+              "leftValue": "={{ $json.escalated }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-escalation-check-08",
+      "name": "Escalation Check: Stage 8",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [3420, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/stage/09/roi",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "assignment_id", "value": "={{ $json.assignment_id }}" },
+            { "name": "opportunity_count", "value": "={{ $json.opportunity_count }}" },
+            { "name": "qualified_company_id", "value": "={{ $json.qualified_company_id }}" }
+          ]
+        },
+        "options": { "timeout": 120000 }
+      },
+      "id": "node-stage-09",
+      "name": "Stage 9: ROI Estimation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [3620, 400]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "escalation-check-09",
+              "leftValue": "={{ $json.escalated }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-escalation-check-09",
+      "name": "Escalation Check: Stage 9",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [3820, 400]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/stage/10/report",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "assignment_id", "value": "={{ $json.assignment_id }}" },
+            { "name": "roi_estimate_ids", "value": "={{ $json.roi_estimate_ids }}" }
+          ]
+        },
+        "options": { "timeout": 120000 }
+      },
+      "id": "node-stage-10",
+      "name": "Stage 10: Report Compilation",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [4020, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": $json.completion_status, \"report_id\": $json.report_id, \"assignment_id\": $json.assignment_id, \"overall_confidence\": $json.report.overall_confidence_score, \"passed_doc_criteria\": $json.passed_count } }}"
+      },
+      "id": "node-success-response",
+      "name": "Response: Report Complete",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [4220, 400]
+    }
+  ],
+  "connections": {
+    "Webhook: Receive Assignment": {
+      "main": [
+        [{ "node": "Stage 1: Receive Assignment", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stage 1: Receive Assignment": {
+      "main": [
+        [{ "node": "Escalation Check: Stage 1", "type": "main", "index": 0 }]
+      ]
+    },
+    "Escalation Check: Stage 1": {
+      "main": [
+        [{ "node": "Escalation: Notify Human", "type": "main", "index": 0 }],
+        [{ "node": "Stage 2: Company Discovery", "type": "main", "index": 0 }]
+      ]
+    },
+    "Escalation: Notify Human": {
+      "main": [
+        [{ "node": "Response: Escalated", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stage 2: Company Discovery": {
+      "main": [
+        [{ "node": "Escalation Check: Stage 2", "type": "main", "index": 0 }]
+      ]
+    },
+    "Escalation Check: Stage 2": {
+      "main": [
+        [{ "node": "Escalation: Notify Human", "type": "main", "index": 0 }],
+        [{ "node": "Stage 3: Company Qualification", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stage 3: Company Qualification": {
+      "main": [
+        [{ "node": "Escalation Check: Stage 3", "type": "main", "index": 0 }]
+      ]
+    },
+    "Escalation Check: Stage 3": {
+      "main": [
+        [{ "node": "Escalation: Notify Human", "type": "main", "index": 0 }],
+        [{ "node": "Stage 4: Business Research", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stage 4: Business Research": {
+      "main": [
+        [{ "node": "Escalation Check: Stage 4", "type": "main", "index": 0 }]
+      ]
+    },
+    "Escalation Check: Stage 4": {
+      "main": [
+        [{ "node": "Escalation: Notify Human", "type": "main", "index": 0 }],
+        [{ "node": "Stage 5: Decision Maker ID", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stage 5: Decision Maker ID": {
+      "main": [
+        [{ "node": "Escalation Check: Stage 5", "type": "main", "index": 0 }]
+      ]
+    },
+    "Escalation Check: Stage 5": {
+      "main": [
+        [{ "node": "Escalation: Notify Human", "type": "main", "index": 0 }],
+        [{ "node": "Stage 6: Business Analysis", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stage 6: Business Analysis": {
+      "main": [
+        [{ "node": "Escalation Check: Stage 6", "type": "main", "index": 0 }]
+      ]
+    },
+    "Escalation Check: Stage 6": {
+      "main": [
+        [{ "node": "Escalation: Notify Human", "type": "main", "index": 0 }],
+        [{ "node": "Stage 7: Bottleneck ID", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stage 7: Bottleneck ID": {
+      "main": [
+        [{ "node": "Escalation Check: Stage 7", "type": "main", "index": 0 }]
+      ]
+    },
+    "Escalation Check: Stage 7": {
+      "main": [
+        [{ "node": "Escalation: Notify Human", "type": "main", "index": 0 }],
+        [{ "node": "Stage 8: AI Opportunity Analysis", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stage 8: AI Opportunity Analysis": {
+      "main": [
+        [{ "node": "Escalation Check: Stage 8", "type": "main", "index": 0 }]
+      ]
+    },
+    "Escalation Check: Stage 8": {
+      "main": [
+        [{ "node": "Escalation: Notify Human", "type": "main", "index": 0 }],
+        [{ "node": "Stage 9: ROI Estimation", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stage 9: ROI Estimation": {
+      "main": [
+        [{ "node": "Escalation Check: Stage 9", "type": "main", "index": 0 }]
+      ]
+    },
+    "Escalation Check: Stage 9": {
+      "main": [
+        [{ "node": "Escalation: Notify Human", "type": "main", "index": 0 }],
+        [{ "node": "Stage 10: Report Compilation", "type": "main", "index": 0 }]
+      ]
+    },
+    "Stage 10: Report Compilation": {
+      "main": [
+        [{ "node": "Response: Report Complete", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromAList",
+    "errorWorkflow": ""
+  },
+  "staticData": null,
+  "meta": {
+    "description": "BDS-001 Business Discovery Specialist — 10-stage SOP workflow. Triggered by webhook from Sales Manager, executes stages 1-10 with escalation branch at each stage.",
+    "instanceId": ""
+  },
+  "pinData": {}
+}

@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bds-001/escalation-notification",
+  "title": "BDS-001 Escalation Notification",
+  "description": "Outbound contract for human escalation events. Sent via n8n notification node to the configured escalation channel. Corresponds to FR-022 and FR-023.",
+  "type": "object",
+  "required": [
+    "escalation_id",
+    "assignment_id",
+    "company_name",
+    "stage_at_escalation",
+    "reason_code",
+    "evidence_summary",
+    "required_action",
+    "notified_at"
+  ],
+  "properties": {
+    "escalation_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "assignment_id": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "company_name": {
+      "type": "string",
+      "description": "Company being researched at the time of escalation"
+    },
+    "stage_at_escalation": {
+      "type": "string",
+      "enum": [
+        "discovery",
+        "qualification",
+        "research",
+        "decision_makers",
+        "analysis",
+        "bottlenecks",
+        "opportunities",
+        "roi",
+        "reporting"
+      ],
+      "description": "The discovery stage where the escalation was triggered"
+    },
+    "reason_code": {
+      "type": "string",
+      "enum": [
+        "conflicting_evidence",
+        "decision_maker_not_found",
+        "high_value_enterprise_opportunity",
+        "legal_compliance_uncertainty",
+        "confidence_below_threshold",
+        "information_unverifiable",
+        "strategy_requires_human_judgment",
+        "no_public_information_available"
+      ],
+      "description": "Structured reason code for the escalation trigger"
+    },
+    "reason_description": {
+      "type": "string",
+      "description": "Human-readable explanation of why escalation was triggered"
+    },
+    "evidence_summary": {
+      "type": "string",
+      "description": "What BDS-001 found and what is missing or conflicting"
+    },
+    "confidence_score": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "description": "Confidence score at time of escalation (present when reason_code = confidence_below_threshold)"
+    },
+    "required_action": {
+      "type": "string",
+      "enum": ["confirm", "override", "provide_information", "close"],
+      "description": "What BDS-001 needs from the human to proceed or close the assignment"
+    },
+    "required_information": {
+      "type": "string",
+      "description": "Specific information needed from the human (present when required_action = provide_information)"
+    },
+    "resume_webhook_url": {
+      "type": "string",
+      "description": "URL for human to POST their response to resume the workflow"
+    },
+    "notified_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "additionalProperties": false,
+  "examples": [
+    {
+      "escalation_id": "f1e2d3c4-b5a6-7890-abcd-ef1234567890",
+      "assignment_id": "a1b2c3d4-e5f6-7890-abcd-ef1234567890",
+      "company_name": "Acme Healthcare Ltd",
+      "stage_at_escalation": "research",
+      "reason_code": "conflicting_evidence",
+      "reason_description": "Company website states 50 employees but LinkedIn shows 200+. Revenue model is unclear — website mentions both subscription and per-visit pricing.",
+      "evidence_summary": "Source 1 (official site): 'small team of 50 specialists'. Source 2 (LinkedIn): 204 employees listed. Cannot determine which is current.",
+      "required_action": "provide_information",
+      "required_information": "Please provide the correct headcount for Acme Healthcare Ltd or confirm we should proceed with the most recent source.",
+      "resume_webhook_url": "https://n8n.technova.internal/webhook/escalation-response/f1e2d3c4",
+      "notified_at": "2026-07-18T14:30:00Z"
+    }
+  ]
+}

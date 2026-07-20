@@ -1,0 +1,211 @@
+{
+  "name": "BDS-001 Escalation Workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bds001/escalation/trigger",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-escalation-webhook-trigger",
+      "name": "Webhook: Escalation Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 400],
+      "webhookId": "bds001-escalation-trigger"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/escalation/notify",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "assignment_id", "value": "={{ $json.assignment_id }}" },
+            { "name": "company_name", "value": "={{ $json.company_name }}" },
+            { "name": "stage_at_escalation", "value": "={{ $json.stage }}" },
+            { "name": "reason_code", "value": "={{ $json.reason_code }}" },
+            { "name": "evidence_summary", "value": "={{ $json.evidence_summary }}" },
+            { "name": "required_action", "value": "={{ $json.required_action ?? 'provide_information' }}" },
+            { "name": "reason_description", "value": "={{ $json.reason_description }}" },
+            { "name": "confidence_score", "value": "={{ $json.confidence_score }}" }
+          ]
+        },
+        "options": { "timeout": 30000 }
+      },
+      "id": "node-create-escalation-record",
+      "name": "Create Escalation Record",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 400]
+    },
+    {
+      "parameters": {
+        "resource": "message",
+        "fromEmail": "bds001@technova.internal",
+        "toEmail": "={{ $env.ESCALATION_EMAIL }}",
+        "subject": "=[BDS-001 Escalation] {{ $json.reason_code }} — {{ $json.company_name }}",
+        "emailType": "text",
+        "message": "=BDS-001 requires human review.\n\nCompany: {{ $json.company_name }}\nStage: {{ $json.stage_at_escalation }}\nReason: {{ $json.reason_code }}\n\n{{ $json.reason_description }}\n\nEvidence:\n{{ $json.evidence_summary }}\n\nRequired Action: {{ $json.required_action }}\n{{ $json.required_information ? 'Information Needed: ' + $json.required_information : '' }}\n\nTo respond, POST to: {{ $json.resume_webhook_url }}"
+      },
+      "id": "node-send-notification",
+      "name": "Send Notification: Email",
+      "type": "n8n-nodes-base.emailSend",
+      "typeVersion": 2.1,
+      "position": [620, 400]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"escalated\", \"escalation_id\": $json.escalation_id, \"assignment_id\": $json.assignment_id, \"message\": \"Human notification sent. Workflow paused pending response.\", \"resume_webhook_url\": $json.resume_webhook_url } }}"
+      },
+      "id": "node-escalation-paused-response",
+      "name": "Response: Escalation Paused",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [820, 400]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "bds001/escalation/response",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "node-human-response-webhook",
+      "name": "Webhook: Human Response",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 600],
+      "webhookId": "bds001-escalation-response"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/escalation/process-response",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "escalation_id", "value": "={{ $json.escalation_id }}" },
+            { "name": "action", "value": "={{ $json.action }}" },
+            { "name": "resolution", "value": "={{ $json.resolution }}" }
+          ]
+        },
+        "options": { "timeout": 30000 }
+      },
+      "id": "node-process-response",
+      "name": "Process Human Response",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [420, 600]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "", "typeValidation": "strict" },
+          "conditions": [
+            {
+              "id": "close-branch-check",
+              "leftValue": "={{ $json.action }}",
+              "rightValue": "close",
+              "operator": { "type": "string", "operation": "equals" }
+            }
+          ],
+          "combinator": "and"
+        }
+      },
+      "id": "node-resume-or-close",
+      "name": "Resume or Close?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [620, 600]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"closed\", \"escalation_id\": $json.escalation_id, \"assignment_id\": $json.assignment_id, \"message\": \"Assignment closed by human reviewer.\" } }}"
+      },
+      "id": "node-close-response",
+      "name": "Response: Assignment Closed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [820, 500]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://bds001-agent:8000/escalation/resume",
+        "sendBody": true,
+        "bodyParameters": {
+          "parameters": [
+            { "name": "escalation_id", "value": "={{ $json.escalation_id }}" },
+            { "name": "assignment_id", "value": "={{ $json.assignment_id }}" },
+            { "name": "resumption_instruction", "value": "={{ $json.resumption_instruction }}" }
+          ]
+        },
+        "options": { "timeout": 30000 }
+      },
+      "id": "node-trigger-resume",
+      "name": "Trigger Workflow Resume",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [820, 700]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"status\": \"resumed\", \"escalation_id\": $json.escalation_id, \"assignment_id\": $json.assignment_id, \"message\": \"Workflow resumed by human reviewer.\", \"resumption_instruction\": $json.resumption_instruction } }}"
+      },
+      "id": "node-resume-response",
+      "name": "Response: Workflow Resumed",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1020, 700]
+    }
+  ],
+  "connections": {
+    "Webhook: Escalation Trigger": {
+      "main": [
+        [{ "node": "Create Escalation Record", "type": "main", "index": 0 }]
+      ]
+    },
+    "Create Escalation Record": {
+      "main": [
+        [{ "node": "Send Notification: Email", "type": "main", "index": 0 }]
+      ]
+    },
+    "Send Notification: Email": {
+      "main": [
+        [{ "node": "Response: Escalation Paused", "type": "main", "index": 0 }]
+      ]
+    },
+    "Webhook: Human Response": {
+      "main": [
+        [{ "node": "Process Human Response", "type": "main", "index": 0 }]
+      ]
+    },
+    "Process Human Response": {
+      "main": [
+        [{ "node": "Resume or Close?", "type": "main", "index": 0 }]
+      ]
+    },
+    "Resume or Close?": {
+      "main": [
+        [{ "node": "Response: Assignment Closed", "type": "main", "index": 0 }],
+        [{ "node": "Trigger Workflow Resume", "type": "main", "index": 0 }]
+      ]
+    },
+    "Trigger Workflow Resume": {
+      "main": [
+        [{ "node": "Response: Workflow Resumed", "type": "main", "index": 0 }]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": ["bds-001", "escalation", "human-in-the-loop"]
+}

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bds-001/bottleneck",
+  "title": "BDS-001 Bottleneck",
+  "description": "Schema for the Bottleneck entity produced during Stage 7. Evidence array MUST NOT be empty.",
+  "type": "object",
+  "required": ["id","qualified_company_id","assignment_id","description","bottleneck_category","business_impact","evidence","severity","confidence_score","identified_at"],
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "qualified_company_id": { "type": "string", "format": "uuid" },
+    "assignment_id": { "type": "string", "format": "uuid" },
+    "description": { "type": "string" },
+    "bottleneck_category": { "type": "string", "enum": ["manual_data_entry","repetitive_admin","communication_delay","slow_approval","data_duplication","customer_response","sales_inefficiency","other"] },
+    "business_impact": { "type": "string" },
+    "evidence": {
+      "type": "array",
+      "items": { "$ref": "#/$defs/SourceCitation" },
+      "minItems": 1,
+      "description": "REQUIRED: Bottleneck MUST NOT be persisted without at least 1 evidence source."
+    },
+    "severity": { "type": "string", "enum": ["high","medium","low"] },
+    "confidence_score": { "type": "number", "minimum": 0, "maximum": 1 },
+    "identified_at": { "type": "string", "format": "date-time" }
+  },
+  "$defs": {
+    "SourceCitation": {
+      "type": "object",
+      "required": ["url","title","retrieved_at","source_type","recency_months"],
+      "properties": {
+        "url": { "type": "string" },
+        "title": { "type": "string" },
+        "retrieved_at": { "type": "string", "format": "date-time" },
+        "source_type": { "type": "string", "enum": ["official_site","news","industry_report","social","directory","other"] },
+        "recency_months": { "type": "integer", "minimum": 0 }
+      }
+    }
+  }
+}

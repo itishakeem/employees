@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "bds-001/assignment-input",
+  "title": "BDS-001 Research Assignment Input",
+  "description": "Input contract for a Sales Manager research assignment submitted to BDS-001. Corresponds to FR-001 and FR-002.",
+  "type": "object",
+  "required": [
+    "target_industry",
+    "geographic_region",
+    "icp_id",
+    "research_objective",
+    "sales_manager_id"
+  ],
+  "properties": {
+    "target_industry": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Primary industry to research (e.g., 'Healthcare', 'Real Estate', 'Recruitment')"
+    },
+    "geographic_region": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Country or region scope for company discovery (e.g., 'United Kingdom', 'United States - Northeast')"
+    },
+    "company_size_min": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Minimum headcount filter (optional)"
+    },
+    "company_size_max": {
+      "type": "integer",
+      "minimum": 1,
+      "description": "Maximum headcount filter (optional)"
+    },
+    "icp_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "ID of the active ICP definition to apply during qualification"
+    },
+    "research_objective": {
+      "type": "string",
+      "minLength": 10,
+      "description": "What the Sales Manager wants to achieve with this discovery session"
+    },
+    "sales_manager_id": {
+      "type": "string",
+      "description": "Identifier of the Sales Manager requesting the assignment"
+    },
+    "additional_companies": {
+      "type": "array",
+      "description": "Optional list of specific companies to research",
+      "items": {
+        "type": "object",
+        "required": ["company_name"],
+        "properties": {
+          "company_name": { "type": "string" },
+          "company_domain": { "type": "string" },
+          "notes": { "type": "string" }
+        }
+      }
+    },
+    "historical_context": {
+      "type": "string",
+      "description": "Any prior CRM context or historical discovery notes to inform this session"
+    }
+  },
+  "additionalProperties": false
+}
