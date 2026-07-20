@@ -12,12 +12,11 @@ from typing import Any, Generic, Optional, TypeVar
 from fastapi import status
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
-from pydantic.generics import GenericModel
 
 T = TypeVar("T")
 
 
-class ApiResponse(GenericModel, Generic[T]):
+class ApiResponse(BaseModel, Generic[T]):
     data: Optional[T] = None
     error: Optional[str] = None
     meta: dict[str, Any] = {}
