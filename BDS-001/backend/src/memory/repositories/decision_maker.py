@@ -1,4 +1,4 @@
-"""DecisionMakerProfile repository for BDS-001.
+﻿"""DecisionMakerProfile repository for BDS-001.
 
 Stores publicly-sourced stakeholder profiles for qualified companies.
 
@@ -26,6 +26,22 @@ _PRIVATE_DATA_PATTERNS = [
     r"zoominfo\.com",
     r"clearbit\.com",
 ]
+
+
+_VALID_ROLE_CATEGORIES = {"founder", "ceo", "owner", "director", "operations_manager", "department_manager", "other"}
+_ROLE_CATEGORY_MAP = {
+    "executive": "ceo", "manager": "department_manager",
+    "operations": "operations_manager", "co-founder": "founder",
+    "co_founder": "founder", "c-suite": "ceo", "c_suite": "ceo",
+    "vp": "director", "vice president": "director",
+}
+
+
+def _norm_role_category(raw: str) -> str:
+    s = (raw or "").lower().strip()
+    if s in _VALID_ROLE_CATEGORIES:
+        return s
+    return _ROLE_CATEGORY_MAP.get(s, "other")
 
 
 def _is_public_contact_info(value: str | None) -> bool:
@@ -80,7 +96,7 @@ class DecisionMakerRepository:
                             id, qualified_company_id, assignment_id,
                             full_name, role, role_category,
                             linkedin_url, public_contact_info,
-                            source_url, confidence_score, created_at
+                            source_url, confidence_score, identified_at
                         ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                         RETURNING *;
                         """,
@@ -90,7 +106,7 @@ class DecisionMakerRepository:
                             assignment_id,
                             dm["full_name"],
                             dm.get("role", ""),
-                            dm.get("role_category", "other"),
+                            _norm_role_category(dm.get("role_category", "other")),
                             dm.get("linkedin_url"),
                             contact_info,
                             dm.get("source_url", ""),
@@ -130,3 +146,4 @@ class DecisionMakerRepository:
                 )
                 cols = [d[0] for d in cur.description]
                 return [dict(zip(cols, row)) for row in cur.fetchall()]
+

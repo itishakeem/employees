@@ -21,7 +21,7 @@ log = get_logger(__name__)
 def _fetch_one(table: str, record_id: str) -> dict | None:
     with get_connection() as conn:
         with conn.cursor() as cur:
-            cur.execute(f"SELECT * FROM {table} WHERE id = %s;", (record_id,))
+            cur.execute(f"SELECT * FROM {table} WHERE id = %s::uuid;", (record_id,))
             row = cur.fetchone()
             if not row:
                 return None
@@ -34,7 +34,7 @@ def _fetch_many(table: str, ids: list[str]) -> list[dict]:
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
-                f"SELECT * FROM {table} WHERE id = ANY(%s);", (ids,)
+                f"SELECT * FROM {table} WHERE id = ANY(%s::uuid[]);", (ids,)
             )
             cols = [d[0] for d in cur.description]
             return [dict(zip(cols, row)) for row in cur.fetchall()]

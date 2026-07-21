@@ -15,7 +15,7 @@ import json
 from src.config import Config
 from src.memory.repositories.decision_maker import DecisionMakerRepository, PrivateContactInfoError
 from src.memory.working import WorkingMemory
-from src.tools.claude_client import ClaudeClient
+from src.tools.claude_client import ClaudeClient, strip_json_fences
 from src.tools.source_validator import build_citation
 from src.tools.web_search import TavilyClient
 from src.utils.logging import get_logger
@@ -120,7 +120,7 @@ def identify_decision_makers(
     )
 
     try:
-        response_data = json.loads(raw_response)
+        response_data = json.loads(strip_json_fences(raw_response))
     except json.JSONDecodeError:
         response_data = {
             "decision_makers": [],

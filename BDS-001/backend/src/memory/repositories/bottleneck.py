@@ -1,4 +1,4 @@
-"""Bottleneck repository for BDS-001.
+﻿"""Bottleneck repository for BDS-001.
 
 Enforces: every bottleneck must have len(evidence) ≥ 1 before INSERT.
 Evidence is a list of SourceCitation dicts stored as JSONB.
@@ -13,6 +13,31 @@ from src.memory.db import get_connection
 from src.utils.logging import get_logger
 
 log = get_logger(__name__)
+
+_VALID_CATEGORIES = {
+    "manual_data_entry", "repetitive_admin", "communication_delay",
+    "slow_approval", "data_duplication", "customer_response",
+    "sales_inefficiency", "other",
+}
+_CATEGORY_MAP = {
+    "data_entry": "manual_data_entry", "scheduling": "repetitive_admin",
+    "communication": "communication_delay", "reporting": "manual_data_entry",
+    "document_management": "manual_data_entry", "customer_service": "customer_response",
+    "compliance": "manual_data_entry",
+}
+_VALID_SEVERITIES = {"high", "medium", "low"}
+
+
+def _norm_category(raw: str) -> str:
+    s = (raw or "").lower().strip()
+    if s in _VALID_CATEGORIES:
+        return s
+    return _CATEGORY_MAP.get(s, "other")
+
+
+def _norm_severity(raw: str) -> str:
+    s = (raw or "").lower().strip()
+    return s if s in _VALID_SEVERITIES else "medium"
 
 
 class BottleneckRepository:
@@ -38,9 +63,8 @@ class BottleneckRepository:
                 f"Bottleneck '{description[:60]}' requires at least one evidence source"
             )
 
-        valid_severities = {"low", "medium", "high", "critical"}
-        if severity not in valid_severities:
-            severity = "medium"
+        bottleneck_category = _norm_category(bottleneck_category)
+        severity = _norm_severity(severity)
 
         record_id = str(uuid.uuid4())
         with get_connection() as conn:
@@ -50,7 +74,7 @@ class BottleneckRepository:
                     INSERT INTO bottlenecks (
                         id, qualified_company_id, assignment_id,
                         description, bottleneck_category, business_impact,
-                        evidence, severity, confidence_score, created_at
+                        evidence, severity, confidence_score, identified_at
                     ) VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s)
                     RETURNING *;
                     """,
@@ -110,3 +134,4 @@ class BottleneckRepository:
                     raise ValueError(f"Bottleneck {record_id} not found")
                 cols = [d[0] for d in cur.description]
                 return dict(zip(cols, row))
+

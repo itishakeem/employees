@@ -38,6 +38,8 @@ dashboard/
 # Next.js
 frontend/.next/
 frontend/node_modules/
+BDS-001/frontend/.next/
+BDS-001/frontend/node_modules/
 
 # Python caches inside backend
 BDS-001/backend/__pycache__/

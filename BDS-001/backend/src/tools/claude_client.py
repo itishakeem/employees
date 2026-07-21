@@ -18,6 +18,25 @@ from src.config import Config
 _MAX_RETRIES = 4
 _BASE_DELAY = 1.0   # seconds
 _MAX_TOKENS = 8192
+_REQUEST_TIMEOUT = 90   # seconds — hard cap so free models can't block forever
+
+
+def strip_json_fences(raw: str) -> str:
+    """Remove markdown code fences that free models wrap around JSON responses.
+
+    Handles ```json ... ```, ``` ... ```, and leading/trailing whitespace.
+    Returns the raw string unchanged if no fences are detected.
+    """
+    text = raw.strip()
+    if text.startswith("```"):
+        # Drop the opening fence line (```json or ```)
+        first_newline = text.find("\n")
+        if first_newline != -1:
+            text = text[first_newline + 1:]
+        # Drop the closing fence
+        if text.rstrip().endswith("```"):
+            text = text.rstrip()[:-3]
+    return text.strip()
 
 
 class ClaudeClient:
@@ -128,6 +147,7 @@ class ClaudeClient:
                     model=self._model,
                     max_tokens=max_tokens,
                     messages=messages,
+                    timeout=_REQUEST_TIMEOUT,
                 )
                 return response.choices[0].message.content or ""
             except openai.RateLimitError:

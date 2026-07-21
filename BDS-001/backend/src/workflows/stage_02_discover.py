@@ -11,15 +11,15 @@ import json
 from src.config import Config
 from src.memory.repositories.candidate_company import CandidateCompanyRepository
 from src.memory.working import WorkingMemory
-from src.tools.claude_client import ClaudeClient
+from src.tools.claude_client import ClaudeClient, strip_json_fences
 from src.tools.web_search import TavilyClient
 from src.utils.logging import get_logger
 
 log = get_logger(__name__)
 
 _PROMPT_FILE = "stage-02-discover.md"
-_MAX_QUERIES = 5
-_RESULTS_PER_QUERY = 8
+_MAX_QUERIES = 3   # was 5 — fewer targeted queries beat many broad ones
+_RESULTS_PER_QUERY = 5   # was 8
 
 
 def _build_search_queries(icp: dict, research_plan: dict) -> list[str]:
@@ -119,10 +119,9 @@ def discover_companies(
                 {
                     "url": r.get("url", ""),
                     "title": r.get("title", ""),
-                    "content": r.get("content", "")[:800],
-                    "score": r.get("score", 0),
+                    "content": r.get("content", "")[:300],  # was 800 — sufficient for company ID
                 }
-                for r in unique_results[:40]
+                for r in unique_results[:15]   # was 40
             ],
         },
         indent=2,
@@ -134,7 +133,7 @@ def discover_companies(
     )
 
     try:
-        parsed = json.loads(raw_response)
+        parsed = json.loads(strip_json_fences(raw_response))
     except json.JSONDecodeError:
         parsed = {"candidate_companies": [], "discovery_notes": "Claude response parse failed"}
 

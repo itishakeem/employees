@@ -1,4 +1,4 @@
-"""DigitalEmployeeOpportunity repository for BDS-001.
+﻿"""DigitalEmployeeOpportunity repository for BDS-001.
 
 Enforces: recommended_capability must be a business capability description,
 not a technology product name (e.g. "Automated intake triage" not "GPT-4").
@@ -75,10 +75,10 @@ class OpportunityRepository:
                     """
                     INSERT INTO digital_employee_opportunities (
                         id, qualified_company_id, assignment_id, bottleneck_id,
-                        digital_employee_name, recommended_capability,
+                        digital_employee_id, digital_employee_name, recommended_capability,
                         value_dimensions, expected_business_outcome,
-                        priority, confidence_score, created_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s)
+                        priority, confidence_score, identified_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     RETURNING *;
                     """,
                     (
@@ -86,12 +86,13 @@ class OpportunityRepository:
                         qualified_company_id,
                         assignment_id,
                         bottleneck_id,
+                        "bds-001",                  # digital_employee_id FK
                         digital_employee_name,
                         recommended_capability,
-                        json.dumps(value_dimensions),
+                        [str(v) for v in (value_dimensions or [])],  # text[] — pass list
                         expected_business_outcome,
                         priority,
-                        confidence_score,
+                        min(max(float(confidence_score), 0.0), 1.0),
                         datetime.now(timezone.utc),
                     ),
                 )
@@ -141,3 +142,4 @@ class OpportunityRepository:
                     raise ValueError(f"Opportunity {record_id} not found")
                 cols = [d[0] for d in cur.description]
                 return dict(zip(cols, row))
+

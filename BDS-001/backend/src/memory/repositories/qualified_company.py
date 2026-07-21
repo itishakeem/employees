@@ -2,9 +2,14 @@
 
 Promotes CandidateCompanies that pass ICP screening into the
 long-term PostgreSQL store (qualified_companies table).
+
+Schema columns: id, assignment_id, candidate_id, company_name, company_domain,
+  industry, geographic_region, legitimacy_verified, operational_status,
+  priority_score, qualified_at, previously_researched, prior_discovery_id
 """
 from __future__ import annotations
 
+import decimal
 import uuid
 from datetime import datetime, timezone
 
@@ -14,61 +19,69 @@ from src.utils.logging import get_logger
 log = get_logger(__name__)
 
 
+def _normalize(record: dict) -> dict:
+    """Convert psycopg2 types to JSON-serializable Python primitives."""
+    out = {}
+    for k, v in record.items():
+        if v is None:
+            out[k] = v
+        elif hasattr(v, "isoformat"):        # datetime, date
+            out[k] = v.isoformat()
+        elif hasattr(v, "hex"):              # UUID
+            out[k] = str(v)
+        elif isinstance(v, decimal.Decimal):
+            out[k] = float(v)
+        else:
+            out[k] = v
+    return out
+
+
 class QualifiedCompanyRepository:
-    """CRUD for QualifiedCompany records in PostgreSQL."""
 
     def create_from_candidate(
         self,
         candidate: dict,
         assignment_id: str,
-        icp_id: str,
+        icp_id: str = "",              # accepted for API compat — not stored (no column)
         priority_score: float = 0.0,
-        qualification_notes: str | None = None,
+        qualification_notes: str | None = None,  # not stored (no column)
+        geographic_region: str = "",
     ) -> dict:
         """Promote a candidate to a qualified company.
 
-        Args:
-            candidate: CandidateCompany dict (must have company_name, company_domain, industry).
-            assignment_id: The assignment this company is being researched for.
-            icp_id: The ICP version used for qualification.
-            priority_score: Float 0–1 computed by priority_scorer.
-            qualification_notes: Optional reasoning captured from Claude.
-
-        Returns:
-            Inserted QualifiedCompany record dict.
+        Returns a fully JSON-serializable QualifiedCompany dict.
         """
         record_id = str(uuid.uuid4())
+        candidate_id = candidate.get("id", str(uuid.uuid4()))
         company_name = candidate["company_name"]
         company_domain = candidate.get("company_domain", "")
-        industry = candidate.get("industry", "")
+        industry = candidate.get("industry", candidate.get("apparent_industry", "unknown"))
+        geo_region = geographic_region or candidate.get("apparent_region", "")
 
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
                     INSERT INTO qualified_companies (
-                        id, assignment_id, icp_id,
-                        company_name, company_domain, industry,
-                        priority_score, qualification_notes,
-                        operational_status, qualified_at
-                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'active', %s)
+                        id, assignment_id, candidate_id,
+                        company_name, company_domain, industry, geographic_region,
+                        priority_score, operational_status, qualified_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, 'uncertain', %s)
+                    ON CONFLICT (company_domain, assignment_id) DO UPDATE
+                        SET priority_score = EXCLUDED.priority_score,
+                            qualified_at   = EXCLUDED.qualified_at
                     RETURNING *;
                     """,
                     (
-                        record_id,
-                        assignment_id,
-                        icp_id,
-                        company_name,
-                        company_domain,
-                        industry,
-                        priority_score,
-                        qualification_notes,
+                        record_id, assignment_id, candidate_id,
+                        company_name, company_domain, industry, geo_region,
+                        min(max(float(priority_score), 0.0), 1.0),
                         datetime.now(timezone.utc),
                     ),
                 )
                 row = cur.fetchone()
                 cols = [d[0] for d in cur.description]
-                record = dict(zip(cols, row))
+                record = _normalize(dict(zip(cols, row)))
 
         log.info(
             "Company qualified",
@@ -86,7 +99,6 @@ class QualifiedCompanyRepository:
         assignment_id: str,
         order_by_priority: bool = True,
     ) -> list[dict]:
-        """Return all qualified companies for an assignment, optionally sorted by priority."""
         order_clause = "ORDER BY priority_score DESC" if order_by_priority else ""
         with get_connection() as conn:
             with conn.cursor() as cur:
@@ -95,10 +107,9 @@ class QualifiedCompanyRepository:
                     (assignment_id,),
                 )
                 cols = [d[0] for d in cur.description]
-                return [dict(zip(cols, row)) for row in cur.fetchall()]
+                return [_normalize(dict(zip(cols, row))) for row in cur.fetchall()]
 
     def get_by_domain(self, company_domain: str) -> dict | None:
-        """Look up a qualified company by exact domain match (cross-assignment)."""
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
@@ -109,7 +120,7 @@ class QualifiedCompanyRepository:
                 if not row:
                     return None
                 cols = [d[0] for d in cur.description]
-                return dict(zip(cols, row))
+                return _normalize(dict(zip(cols, row)))
 
     def get_by_id(self, record_id: str) -> dict:
         with get_connection() as conn:
@@ -122,18 +133,17 @@ class QualifiedCompanyRepository:
                 if not row:
                     raise ValueError(f"QualifiedCompany {record_id} not found")
                 cols = [d[0] for d in cur.description]
-                return dict(zip(cols, row))
+                return _normalize(dict(zip(cols, row)))
 
     def update_priority_score(self, record_id: str, priority_score: float) -> dict:
-        """Update the priority score for a qualified company."""
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     "UPDATE qualified_companies SET priority_score = %s WHERE id = %s RETURNING *;",
-                    (priority_score, record_id),
+                    (min(max(float(priority_score), 0.0), 1.0), record_id),
                 )
                 row = cur.fetchone()
                 if not row:
                     raise ValueError(f"QualifiedCompany {record_id} not found")
                 cols = [d[0] for d in cur.description]
-                return dict(zip(cols, row))
+                return _normalize(dict(zip(cols, row)))

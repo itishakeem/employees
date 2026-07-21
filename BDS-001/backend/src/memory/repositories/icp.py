@@ -5,10 +5,28 @@ record is marked superseded and a new record is created with version + 1.
 """
 from __future__ import annotations
 
+import decimal
 import uuid
 from datetime import date
 
 from src.memory.db import get_connection
+
+
+def _normalize(record: dict) -> dict:
+    """Convert all psycopg2 types to JSON-serializable Python primitives."""
+    out = {}
+    for k, v in record.items():
+        if v is None:
+            out[k] = v
+        elif hasattr(v, "isoformat"):        # datetime, date
+            out[k] = v.isoformat()
+        elif hasattr(v, "hex"):              # UUID
+            out[k] = str(v)
+        elif isinstance(v, decimal.Decimal):
+            out[k] = float(v)
+        else:
+            out[k] = v
+    return out
 
 
 class ICPNotFoundError(Exception):
@@ -63,7 +81,7 @@ class ICPRepository:
                 row = cur.fetchone()
                 if not row:
                     raise ICPNotFoundError(icp_id)
-                return dict(zip([d[0] for d in cur.description], row))
+                return _normalize(dict(zip([d[0] for d in cur.description], row)))
 
     def get_active(self, icp_id: str) -> dict:
         """Return the ICP only if it is currently active (superseded_at IS NULL)."""
@@ -78,7 +96,7 @@ class ICPRepository:
                     raise ICPNotFoundError(
                         f"ICP '{icp_id}' not found or has been superseded."
                     )
-                return dict(zip([d[0] for d in cur.description], row))
+                return _normalize(dict(zip([d[0] for d in cur.description], row)))
 
     def list_active(self, created_by: str | None = None) -> list[dict]:
         """Return all currently active ICP definitions."""

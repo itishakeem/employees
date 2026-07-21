@@ -14,7 +14,7 @@ from src.memory.repositories.opportunity import OpportunityRepository
 from src.memory.repositories.roi_estimate import ROIEstimateRepository
 from src.memory.working import WorkingMemory
 from src.scoring.confidence import compute_confidence
-from src.tools.claude_client import ClaudeClient
+from src.tools.claude_client import ClaudeClient, strip_json_fences
 from src.utils.logging import get_logger
 
 log = get_logger(__name__)
@@ -98,7 +98,7 @@ def estimate_roi(
         )
 
         try:
-            roi_data = json.loads(raw_response)
+            roi_data = json.loads(strip_json_fences(raw_response))
         except json.JSONDecodeError:
             roi_data = {
                 "time_saved_description": None,

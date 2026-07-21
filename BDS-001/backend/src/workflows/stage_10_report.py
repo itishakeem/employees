@@ -6,6 +6,7 @@ renderer, and persists the report to business_discovery_reports.
 """
 from __future__ import annotations
 
+import json
 import uuid
 from datetime import datetime, timezone
 from typing import Any
@@ -90,38 +91,82 @@ def _check_doc(report: dict) -> tuple[CompletionStatus, dict[str, bool]]:
     elif passed >= 7:
         status = "needs_validation"
     else:
-        status = "incomplete"
+        status = "rework_required"
 
     return status, results
 
 
-def _persist_report(assignment_id: str, company_id: str, report: dict, markdown: str) -> str:
+class _SafeEncoder(json.JSONEncoder):
+    def default(self, obj):
+        import decimal, uuid
+        if isinstance(obj, decimal.Decimal):
+            return float(obj)
+        if isinstance(obj, (uuid.UUID,)):
+            return str(obj)
+        if hasattr(obj, "isoformat"):
+            return obj.isoformat()
+        return super().default(obj)
+
+
+def _persist_report(
+    report_id: str,
+    assignment_id: str,
+    qualified_company_id: str,
+    business_profile_id: str,
+    decision_maker_ids: list[str],
+    bottleneck_ids: list[str],
+    opportunity_ids: list[str],
+    roi_estimate_ids: list[str],
+    executive_summary: str,
+    personalized_outreach_insights: str,
+    no_opportunity_rationale: str | None,
+    completion_status: str,
+    overall_confidence_score: float,
+    report: dict,
+    markdown: str,
+) -> str:
     """Insert the final report into business_discovery_reports, return report_id."""
-    report_id = report["report_id"]
+    import json as _json
+
     with get_connection() as conn:
         with conn.cursor() as cur:
             cur.execute(
                 """
                 INSERT INTO business_discovery_reports (
-                    id, assignment_id, company_id, report_data, markdown_content,
-                    overall_confidence_score, completion_status, generated_at
-                ) VALUES (%s, %s, %s, %s::jsonb, %s, %s, %s, %s)
+                    id, assignment_id, qualified_company_id, business_profile_id,
+                    decision_maker_profile_ids, bottleneck_ids, opportunity_ids, roi_estimate_ids,
+                    executive_summary, personalized_outreach_insights,
+                    completion_status, overall_confidence_score,
+                    no_opportunity_rationale, report_data, markdown_content
+                ) VALUES (
+                    %s, %s, %s, %s,
+                    %s::uuid[], %s::uuid[], %s::uuid[], %s::uuid[],
+                    %s, %s,
+                    %s::completion_status, %s,
+                    %s, %s::jsonb, %s
+                )
                 ON CONFLICT (id) DO UPDATE SET
-                    report_data = EXCLUDED.report_data,
-                    markdown_content = EXCLUDED.markdown_content,
-                    overall_confidence_score = EXCLUDED.overall_confidence_score,
-                    completion_status = EXCLUDED.completion_status,
-                    generated_at = EXCLUDED.generated_at;
+                    completion_status          = EXCLUDED.completion_status,
+                    overall_confidence_score   = EXCLUDED.overall_confidence_score,
+                    report_data                = EXCLUDED.report_data,
+                    markdown_content           = EXCLUDED.markdown_content;
                 """,
                 (
                     report_id,
                     assignment_id,
-                    company_id,
-                    __import__("json").dumps(report),
+                    qualified_company_id,
+                    business_profile_id,
+                    decision_maker_ids,
+                    bottleneck_ids,
+                    opportunity_ids,
+                    roi_estimate_ids,
+                    executive_summary,
+                    personalized_outreach_insights,
+                    completion_status,
+                    overall_confidence_score,
+                    no_opportunity_rationale,
+                    _json.dumps(report, cls=_SafeEncoder),
                     markdown,
-                    report.get("overall_confidence_score", 0.0),
-                    report.get("completion_status", "needs_validation"),
-                    report.get("generated_at", datetime.now(timezone.utc).isoformat()),
                 ),
             )
     return report_id
@@ -197,7 +242,23 @@ def compile_report(
 
     # --- Persist ---
     if persist:
-        _persist_report(assignment_id, company_id, report, markdown)
+        _persist_report(
+            report_id=report_id,
+            assignment_id=assignment_id,
+            qualified_company_id=company_id,
+            business_profile_id=str(business_profile.get("id", "")),
+            decision_maker_ids=decision_maker_ids,
+            bottleneck_ids=bottleneck_ids,
+            opportunity_ids=opportunity_ids,
+            roi_estimate_ids=roi_estimate_ids,
+            executive_summary=executive_summary,
+            personalized_outreach_insights=personalized_outreach_insights,
+            no_opportunity_rationale=no_opportunity_rationale,
+            completion_status=completion_status,
+            overall_confidence_score=float(report.get("overall_confidence_score", 0.0)),
+            report=report,
+            markdown=markdown,
+        )
         log.info(
             "Report persisted",
             extra={"assignment_id": assignment_id, "report_id": report_id},

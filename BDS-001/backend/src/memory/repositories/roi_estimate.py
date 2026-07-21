@@ -21,11 +21,11 @@ class ROIEstimateRepository:
 
     def create(
         self,
-        qualified_company_id: str,
         assignment_id: str,
         opportunity_id: str,
         assumptions: list[str],
         confidence_score: float = 0.0,
+        qualified_company_id: str = "",   # kept for API compat — column removed from schema
         time_saved_description: str | None = None,
         cost_reduction_description: str | None = None,
         efficiency_gain_description: str | None = None,
@@ -58,21 +58,20 @@ class ROIEstimateRepository:
                 cur.execute(
                     """
                     INSERT INTO roi_estimates (
-                        id, qualified_company_id, assignment_id, opportunity_id,
+                        id, assignment_id, opportunity_id,
                         assumptions, confidence_score,
                         time_saved_description, cost_reduction_description,
                         efficiency_gain_description, revenue_opportunity_description,
-                        created_at
-                    ) VALUES (%s, %s, %s, %s, %s::jsonb, %s, %s, %s, %s, %s, %s)
+                        estimated_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
                     RETURNING *;
                     """,
                     (
                         record_id,
-                        qualified_company_id,
                         assignment_id,
                         opportunity_id,
-                        json.dumps(assumptions),
-                        confidence_score,
+                        assumptions,             # text[] — pass list directly
+                        min(max(float(confidence_score), 0.0), 1.0),
                         time_saved_description,
                         cost_reduction_description,
                         efficiency_gain_description,

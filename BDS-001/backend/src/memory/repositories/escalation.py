@@ -1,11 +1,15 @@
 """Escalation record repository for BDS-001.
 
-Stores all human escalation events across all 10 discovery stages.
-All 8 reason codes from escalation-notification.json are enforced here.
+Aligned to the actual escalation_records table schema:
+  id, assignment_id, stage_at_escalation, reason_code, evidence_summary,
+  required_action, confidence_score, notified_at, resolved_at, resolution, resolved_by
+
+Columns that appeared in the original code but are absent from the table
+(company_name, reason_description, required_information, resume_webhook_url,
+resolved bool) have been removed.
 """
 from __future__ import annotations
 
-import json
 import uuid
 from datetime import datetime, timezone
 
@@ -29,15 +33,8 @@ VALID_REASON_CODES = frozenset(
 
 VALID_STAGES = frozenset(
     {
-        "discovery",
-        "qualification",
-        "research",
-        "decision_makers",
-        "analysis",
-        "bottlenecks",
-        "opportunities",
-        "roi",
-        "reporting",
+        "discovery", "qualification", "research", "decision_makers",
+        "analysis", "bottlenecks", "opportunities", "roi", "reporting",
     }
 )
 
@@ -49,31 +46,32 @@ class EscalationRepository:
     def create(
         self,
         assignment_id: str,
-        company_name: str,
         stage_at_escalation: str,
         reason_code: str,
         evidence_summary: str,
-        required_action: str,
-        reason_description: str | None = None,
+        required_action: str = "confirm",
         confidence_score: float | None = None,
+        # legacy kwargs accepted but ignored (columns don't exist in schema)
+        company_name: str | None = None,
+        reason_description: str | None = None,
         required_information: str | None = None,
         resume_webhook_url: str | None = None,
     ) -> dict:
-        """Insert an EscalationRecord.
-
-        Raises ValueError for invalid reason_code, stage, or required_action.
-        """
+        """Insert an EscalationRecord. Returns the created record dict."""
         if reason_code not in VALID_REASON_CODES:
             raise ValueError(
-                f"Invalid reason_code '{reason_code}'. Must be one of: {sorted(VALID_REASON_CODES)}"
+                f"Invalid reason_code '{reason_code}'. "
+                f"Must be one of: {sorted(VALID_REASON_CODES)}"
             )
         if stage_at_escalation not in VALID_STAGES:
             raise ValueError(
-                f"Invalid stage_at_escalation '{stage_at_escalation}'. Must be one of: {sorted(VALID_STAGES)}"
+                f"Invalid stage_at_escalation '{stage_at_escalation}'. "
+                f"Must be one of: {sorted(VALID_STAGES)}"
             )
         if required_action not in VALID_REQUIRED_ACTIONS:
             raise ValueError(
-                f"Invalid required_action '{required_action}'. Must be one of: {sorted(VALID_REQUIRED_ACTIONS)}"
+                f"Invalid required_action '{required_action}'. "
+                f"Must be one of: {sorted(VALID_REQUIRED_ACTIONS)}"
             )
 
         record_id = str(uuid.uuid4())
@@ -83,33 +81,17 @@ class EscalationRepository:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    INSERT INTO escalations (
-                        id, assignment_id, company_name,
-                        stage_at_escalation, reason_code, reason_description,
-                        evidence_summary, confidence_score, required_action,
-                        required_information, resume_webhook_url,
-                        resolved, notified_at, created_at
-                    ) VALUES (
-                        %s, %s, %s, %s, %s, %s,
-                        %s, %s, %s, %s, %s,
-                        FALSE, %s, %s
-                    )
+                    INSERT INTO escalation_records (
+                        id, assignment_id, stage_at_escalation,
+                        reason_code, evidence_summary, required_action,
+                        confidence_score, notified_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s)
                     RETURNING *;
                     """,
                     (
-                        record_id,
-                        assignment_id,
-                        company_name,
-                        stage_at_escalation,
-                        reason_code,
-                        reason_description,
-                        evidence_summary,
-                        confidence_score,
-                        required_action,
-                        required_information,
-                        resume_webhook_url,
-                        now,
-                        now,
+                        record_id, assignment_id, stage_at_escalation,
+                        reason_code, evidence_summary, required_action,
+                        confidence_score, now,
                     ),
                 )
                 row = cur.fetchone()
@@ -130,7 +112,8 @@ class EscalationRepository:
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
-                    "SELECT * FROM escalations WHERE assignment_id = %s ORDER BY created_at DESC;",
+                    "SELECT * FROM escalation_records "
+                    "WHERE assignment_id = %s ORDER BY notified_at DESC;",
                     (assignment_id,),
                 )
                 cols = [d[0] for d in cur.description]
@@ -139,7 +122,10 @@ class EscalationRepository:
     def get_by_id(self, record_id: str) -> dict:
         with get_connection() as conn:
             with conn.cursor() as cur:
-                cur.execute("SELECT * FROM escalations WHERE id = %s;", (record_id,))
+                cur.execute(
+                    "SELECT * FROM escalation_records WHERE id = %s;",
+                    (record_id,),
+                )
                 row = cur.fetchone()
                 if not row:
                     raise ValueError(f"Escalation {record_id} not found")
@@ -150,34 +136,21 @@ class EscalationRepository:
         self,
         record_id: str,
         resolution: str,
-        human_action: str,
+        resolved_by: str = "operator",
     ) -> dict:
-        """Mark an escalation as resolved with the human's response.
-
-        Args:
-            record_id: Escalation UUID.
-            resolution: Free-text description of how the escalation was resolved.
-            human_action: The required_action value the human selected.
-
-        Returns:
-            Updated EscalationRecord dict.
-        """
-        if human_action not in VALID_REQUIRED_ACTIONS:
-            raise ValueError(f"Invalid human_action '{human_action}'")
-
+        """Mark an escalation as resolved."""
         with get_connection() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    UPDATE escalations
-                    SET resolved = TRUE,
-                        resolution_notes = %s,
-                        human_action = %s,
-                        resolved_at = %s
+                    UPDATE escalation_records
+                    SET resolved_at  = %s,
+                        resolution   = %s,
+                        resolved_by  = %s
                     WHERE id = %s
                     RETURNING *;
                     """,
-                    (resolution, human_action, datetime.now(timezone.utc), record_id),
+                    (datetime.now(timezone.utc), resolution, resolved_by, record_id),
                 )
                 row = cur.fetchone()
                 if not row:

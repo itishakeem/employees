@@ -83,7 +83,8 @@ class TavilyClient:
         kwargs: dict[str, Any] = {
             "query": query,
             "max_results": max_results,
-            "search_depth": "advanced",
+            "search_depth": "basic",   # "basic" is faster; "advanced" can hang on slow networks
+            "timeout": 30,             # 30-second hard cap per query
         }
         if include_domains:
             kwargs["include_domains"] = include_domains

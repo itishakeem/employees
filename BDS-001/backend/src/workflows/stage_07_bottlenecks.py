@@ -12,7 +12,7 @@ from src.config import Config
 from src.memory.repositories.bottleneck import BottleneckRepository
 from src.memory.working import WorkingMemory
 from src.scoring.confidence import compute_confidence
-from src.tools.claude_client import ClaudeClient
+from src.tools.claude_client import ClaudeClient, strip_json_fences
 from src.utils.logging import get_logger
 
 log = get_logger(__name__)
@@ -67,7 +67,7 @@ def identify_bottlenecks(
     )
 
     try:
-        response_data = json.loads(raw_response)
+        response_data = json.loads(strip_json_fences(raw_response))
     except json.JSONDecodeError:
         response_data = {
             "bottlenecks": [],

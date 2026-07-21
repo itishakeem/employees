@@ -1,10 +1,10 @@
-"""Stage 3 — Company Qualification.
+"""Stage 3 — Company Qualification (batched).
 
-For each pending candidate company:
-  1. Run the duplicate detector (two-pass: domain exact + fuzzy name)
-  2. Call Claude with stage-03-qualify.md to make the qualification decision
-  3. Update the candidate's qualification_status and rejection_reason
-  4. Promote qualified companies to QualifiedCompany (PostgreSQL) with a priority score
+Sends ALL pending candidates in a SINGLE LLM call instead of one per candidate.
+This reduces ~8–12 LLM calls down to 1, saving the most tokens of any stage.
+
+The duplicate detector still runs per-candidate (in-process, no LLM) before
+the batch call, so previously researched companies are filtered out cheaply.
 """
 from __future__ import annotations
 
@@ -15,13 +15,35 @@ from src.memory.repositories.candidate_company import CandidateCompanyRepository
 from src.memory.repositories.qualified_company import QualifiedCompanyRepository
 from src.memory.working import WorkingMemory
 from src.scoring.priority_scorer import score_company
-from src.tools.claude_client import ClaudeClient
+from src.tools.claude_client import ClaudeClient, strip_json_fences
 from src.tools.duplicate_detector import detect_duplicate
 from src.utils.logging import get_logger
 
 log = get_logger(__name__)
 
-_PROMPT_FILE = "stage-03-qualify.md"
+_SYSTEM_PROMPT = """You qualify candidate companies against an Ideal Customer Profile (ICP).
+
+Return ONLY valid JSON — no markdown fences, no commentary:
+{
+  "decisions": [
+    {
+      "company_name": "exact name from input",
+      "qualification_status": "qualified|rejected|duplicate",
+      "rejection_reason": null,
+      "industry_confirmed": "confirmed industry string",
+      "icp_fit_score": 0.0
+    }
+  ]
+}
+
+Rules:
+- Return exactly one decision per candidate, in the same order as input.
+- qualification_status must be one of: qualified, rejected, duplicate.
+- icp_fit_score is 0–1 (1 = perfect ICP match).
+- rejection_reason is required when status is rejected or duplicate, null otherwise.
+- Be strict: reject companies that don't clearly match the ICP size, industry, and region.
+- Mark as duplicate if already_researched is true in the input.
+"""
 
 
 def qualify_companies(
@@ -33,7 +55,7 @@ def qualify_companies(
     qualified_repo: QualifiedCompanyRepository | None = None,
     claude: ClaudeClient | None = None,
 ) -> dict:
-    """Stage 3 entry point — qualify all pending candidates for the assignment.
+    """Stage 3 — qualify all pending candidates in ONE batched LLM call.
 
     Returns:
         {
@@ -52,105 +74,35 @@ def qualify_companies(
 
     log.info("Stage 3: entry", extra={"assignment_id": assignment_id, "stage": "qualification"})
 
-    icp_id = icp.get("id", "")
     pending = candidate_repo.get_pending(assignment_id)
-
-    counts = {"qualified": 0, "rejected": 0, "duplicate": 0}
-    qualified_companies: list[dict] = []
-
-    log.info(
-        "Stage 3 started",
-        extra={"assignment_id": assignment_id, "pending_count": len(pending)},
-    )
-
-    for candidate in pending:
-        result = _qualify_single(
-            candidate=candidate,
-            assignment_id=assignment_id,
-            icp_id=icp_id,
-            icp=icp,
-            candidate_repo=candidate_repo,
-            qualified_repo=qualified_repo,
-            claude=claude,
-        )
-
-        status = result.get("qualification_status", "rejected")
-        counts[status if status in counts else "rejected"] += 1
-
-        if status == "qualified":
-            qualified_companies.append(result["qualified_record"])
-
-    # Update working memory
-    working_memory.write("qualified_company_count", counts["qualified"])
-    working_memory.write("current_stage", "qualification")
-
-    log.info(
-        "Stage 3 complete",
-        extra={"assignment_id": assignment_id, **counts},
-    )
-
-    return {
-        "assignment_id": assignment_id,
-        "processed": len(pending),
-        "qualified": counts["qualified"],
-        "rejected": counts["rejected"],
-        "duplicates": counts["duplicate"],
-        "qualified_companies": qualified_companies,
-        "stage": "qualification",
-    }
-
-
-def _qualify_single(
-    candidate: dict,
-    assignment_id: str,
-    icp_id: str,
-    icp: dict,
-    candidate_repo: CandidateCompanyRepository,
-    qualified_repo: QualifiedCompanyRepository,
-    claude: ClaudeClient,
-) -> dict:
-    """Process a single candidate through duplicate detection + Claude qualification."""
-    record_id = candidate["id"]
-    company_name = candidate.get("company_name", "")
-    company_domain = candidate.get("company_domain", "")
-
-    # --- Duplicate detection ---
-    dup_result = detect_duplicate(
-        company_name=company_name,
-        company_domain=company_domain,
-        industry=candidate.get("apparent_industry"),
-    )
-
-    # Short-circuit: confirmed duplicates skip the Claude call entirely.
-    # Calling Claude with duplicate context leaks the prior company name into
-    # the prompt, causing pattern-match collisions in tests and wasting tokens.
-    if dup_result.is_duplicate:
-        rejection_reason = (
-            f"Previously researched as {dup_result.prior_company_name}"
-            f" ({dup_result.match_type})"
-        )
-        candidate_repo.update_qualification_status(
-            record_id=record_id,
-            status="duplicate",
-            rejection_reason=rejection_reason,
-            duplicate_of_id=dup_result.prior_discovery_id,
-        )
-        log.info(
-            "Company flagged as duplicate",
-            extra={
-                "assignment_id": assignment_id,
-                "company": company_name,
-                "match_type": dup_result.match_type,
-                "prior": dup_result.prior_company_name,
-            },
-        )
+    if not pending:
+        log.info("Stage 3: no pending candidates", extra={"assignment_id": assignment_id})
         return {
-            "qualification_status": "duplicate",
-            "rejection_reason": rejection_reason,
-            "qualified_record": None,
+            "assignment_id": assignment_id,
+            "processed": 0, "qualified": 0, "rejected": 0, "duplicates": 0,
+            "qualified_companies": [], "stage": "qualification",
         }
 
-    # --- Claude qualification call ---
+    log.info("Stage 3 started", extra={"assignment_id": assignment_id, "pending_count": len(pending)})
+
+    # --- Pre-filter: duplicate detection (in-process, no LLM) ---
+    pre_checked = []
+    for candidate in pending:
+        dup = detect_duplicate(
+            company_name=candidate.get("company_name", ""),
+            company_domain=candidate.get("company_domain", ""),
+            industry=candidate.get("apparent_industry"),
+        )
+        pre_checked.append({
+            **candidate,
+            "already_researched": dup.is_duplicate,
+            "duplicate_reason": (
+                f"Previously researched as {dup.prior_company_name} ({dup.match_type})"
+                if dup.is_duplicate else None
+            ),
+        })
+
+    # --- Single batched LLM call ---
     user_message = json.dumps(
         {
             "icp_criteria": {
@@ -160,81 +112,97 @@ def _qualify_single(
                 "size_range_max": icp.get("size_range_max"),
                 "business_model_types": icp.get("business_model_types", []),
                 "exclusion_rules": icp.get("exclusion_rules", []),
-                "custom_rules": icp.get("custom_rules", []),
             },
-            "candidate": candidate,
-            "duplicate_check": {
-                "is_duplicate": dup_result.is_duplicate,
-                "match_type": dup_result.match_type,
-                "prior_company_name": dup_result.prior_company_name,
-            },
-            "public_info": "",
+            "candidates": [
+                {
+                    "company_name": c.get("company_name", ""),
+                    "company_domain": c.get("company_domain", ""),
+                    "apparent_industry": c.get("apparent_industry", ""),
+                    "apparent_region": c.get("apparent_region", ""),
+                    "source_title": c.get("source_title", ""),
+                    "already_researched": c.get("already_researched", False),
+                }
+                for c in pre_checked
+            ],
         },
         indent=2,
+        default=str,
     )
 
     raw_response = claude.complete(
         user_message=user_message,
-        system_prompt_path=_PROMPT_FILE,
+        system_prompt_text=_SYSTEM_PROMPT,
     )
 
     try:
-        decision = json.loads(raw_response)
+        parsed = json.loads(strip_json_fences(raw_response))
+        decisions = parsed.get("decisions", [])
     except json.JSONDecodeError:
-        decision = {
-            "qualification_status": "rejected",
-            "rejection_reason": "Qualification response parse failed",
-            "qualification_notes": None,
-            "icp_fit_score": None,
-        }
+        log.info("Stage 3: batch response parse failed — rejecting all", extra={"assignment_id": assignment_id})
+        decisions = []
 
-    status = decision.get("qualification_status", "rejected")
+    # Pad decisions if LLM returned fewer than candidates
+    while len(decisions) < len(pre_checked):
+        decisions.append({"qualification_status": "rejected", "rejection_reason": "No decision returned"})
 
-    # --- Update candidate status ---
-    candidate_repo.update_qualification_status(
-        record_id=record_id,
-        status=status,
-        rejection_reason=decision.get("rejection_reason"),
-        duplicate_of_id=dup_result.prior_discovery_id if dup_result.is_duplicate else None,
-    )
+    # --- Process decisions ---
+    counts = {"qualified": 0, "rejected": 0, "duplicate": 0}
+    qualified_companies: list[dict] = []
+    geo_region = (icp.get("target_regions") or [""])[0]
+    icp_id = str(icp.get("id", ""))
 
-    qualified_record = None
+    for candidate, decision in zip(pre_checked, decisions):
+        record_id = candidate["id"]
+        status = decision.get("qualification_status", "rejected")
+        rejection_reason = decision.get("rejection_reason")
+        industry_confirmed = decision.get("industry_confirmed", candidate.get("apparent_industry", ""))
 
-    if status == "qualified":
-        # Compute priority score
-        enriched_candidate = {
-            **candidate,
-            "industry": decision.get("industry_confirmed", candidate.get("apparent_industry", "")),
-        }
-        priority_score = score_company(enriched_candidate, icp)
+        if status not in ("qualified", "rejected", "duplicate"):
+            status = "rejected"
+            rejection_reason = f"Invalid status from LLM: {status}"
 
-        # Promote to PostgreSQL
-        qualified_record = qualified_repo.create_from_candidate(
-            candidate=enriched_candidate,
-            assignment_id=assignment_id,
-            icp_id=icp_id,
-            priority_score=priority_score,
-            qualification_notes=decision.get("qualification_notes"),
-        )
-
-        # Update candidate with final priority score
+        # Update candidate status
         candidate_repo.update_qualification_status(
             record_id=record_id,
-            status="qualified",
-            priority_score=priority_score,
+            status=status,
+            rejection_reason=rejection_reason,
         )
 
-        log.info(
-            "Company qualified",
-            extra={
-                "assignment_id": assignment_id,
-                "company": company_name,
-                "priority_score": priority_score,
-            },
-        )
+        counts[status if status in counts else "rejected"] += 1
+
+        if status == "qualified":
+            enriched = {**candidate, "industry": industry_confirmed}
+            priority_score = score_company(enriched, icp)
+
+            qualified_record = qualified_repo.create_from_candidate(
+                candidate=enriched,
+                assignment_id=assignment_id,
+                icp_id=icp_id,
+                priority_score=priority_score,
+                geographic_region=geo_region,
+            )
+            candidate_repo.update_qualification_status(
+                record_id=record_id,
+                status="qualified",
+                priority_score=priority_score,
+            )
+            qualified_companies.append(qualified_record)
+
+            log.info(
+                "Company qualified",
+                extra={"assignment_id": assignment_id, "company": candidate.get("company_name"),
+                       "priority_score": priority_score},
+            )
+
+    working_memory.write("qualified_company_count", counts["qualified"])
+    working_memory.write("current_stage", "qualification")
+
+    log.info("Stage 3 complete", extra={"assignment_id": assignment_id, **counts})
 
     return {
-        "qualification_status": status,
-        "rejection_reason": decision.get("rejection_reason"),
-        "qualified_record": qualified_record,
+        "assignment_id": assignment_id,
+        "processed": len(pre_checked),
+        **counts,
+        "qualified_companies": qualified_companies,
+        "stage": "qualification",
     }

@@ -1,159 +1,240 @@
-"""Stage 8 — AI Opportunity Analysis.
+"""Stage 8 — AI Opportunity Analysis + ROI Estimation (merged).
 
-For each bottleneck, calls the DE Library matcher to find relevant Digital
-Employees, then calls Claude with stage-08-opportunities.md to evaluate
-which bottlenecks warrant a DigitalEmployeeOpportunity recommendation.
+Previously stages 8 + 9 — two separate LLM calls, with stage 9 looping once
+per opportunity. Now one LLM call that returns both opportunities AND ROI
+estimates in a single response.
 
-Enforces the value gate: if Claude finds no measurable value, sets
-not_applicable flag rather than forcing a recommendation.
+Token savings vs original: ~25K tokens and 1–N fewer LLM calls per company
+(where N is the number of opportunities found).
 """
 from __future__ import annotations
 
 import json
 
 from src.config import Config
-from src.memory.longterm import LongTermMemory
 from src.memory.repositories.opportunity import OpportunityRepository, TechProductCapabilityError
+from src.memory.repositories.roi_estimate import ROIEstimateRepository
 from src.memory.working import WorkingMemory
 from src.scoring.confidence import compute_confidence
-from src.tools.claude_client import ClaudeClient
+from src.tools.claude_client import ClaudeClient, strip_json_fences
 from src.utils.logging import get_logger
 
 log = get_logger(__name__)
 
-_PROMPT_FILE = "stage-08-opportunities.md"
+_SYSTEM_PROMPT = """You identify AI Digital Employee opportunities from company bottlenecks and estimate ROI.
+
+Return ONLY valid JSON — no markdown, no commentary:
+{
+  "opportunities": [
+    {
+      "bottleneck_index": 0,
+      "digital_employee_name": "Business Discovery Specialist",
+      "recommended_capability": "Automated lead qualification and research",
+      "value_dimensions": ["time savings", "accuracy improvement"],
+      "expected_business_outcome": "Reduce research time by 70% per prospect",
+      "priority": "high|medium|low",
+      "confidence_score": 0.0,
+      "roi": {
+        "time_saved_description": "Save X hours per week on Y task",
+        "cost_reduction_description": null,
+        "efficiency_gain_description": null,
+        "revenue_opportunity_description": null,
+        "assumptions": ["assumption 1", "assumption 2"]
+      }
+    }
+  ],
+  "not_applicable_rationale": null
+}
+
+Rules:
+- bottleneck_index refers to the position of the bottleneck in the input array (0-based).
+- recommended_capability must describe a business outcome, NOT a technology name.
+  Good: "Automated invoice processing". Bad: "GPT-4 integration".
+- digital_employee_name should match the TechNova Digital Employee most suited.
+- At least one roi field (time_saved, cost_reduction, efficiency_gain, revenue_opportunity) must be populated.
+- assumptions must have at least 1 item.
+- If no genuine opportunities exist, return empty opportunities array and set not_applicable_rationale.
+- confidence_score is 0-1.
+"""
 
 
-def analyse_opportunities(
+def analyse_opportunities_and_roi(
     assignment_id: str,
     qualified_company: dict,
-    bottlenecks: list[dict],
+    bottleneck_ids: list[str],
+    business_profile: dict,
     config: Config,
     working_memory: WorkingMemory,
     opportunity_repo: OpportunityRepository | None = None,
-    longterm: LongTermMemory | None = None,
+    roi_repo: ROIEstimateRepository | None = None,
     claude: ClaudeClient | None = None,
 ) -> dict:
-    """Stage 8 entry point — evaluate bottlenecks for DE opportunity.
+    """Stage 8 entry point — opportunities AND ROI in one LLM call.
 
     Returns:
         {
             "assignment_id": str,
             "opportunity_ids": [str],
-            "opportunity_count": int,
+            "roi_estimate_ids": [str],
             "not_applicable": bool,
             "not_applicable_rationale": str | None,
             "stage": "opportunities",
         }
     """
     opportunity_repo = opportunity_repo or OpportunityRepository()
-    longterm = longterm or LongTermMemory()
+    roi_repo = roi_repo or ROIEstimateRepository()
     claude = claude or ClaudeClient(config)
 
-    log.info("Stage 8: entry", extra={"assignment_id": assignment_id, "stage": "opportunities", "company": qualified_company["company_name"]})
-
+    company_name = qualified_company["company_name"]
     company_id = qualified_company["id"]
-    industry = qualified_company.get("industry", "")
 
-    # Fetch DE Library suggestions for each bottleneck category
-    de_library: list[dict] = []
-    seen_de_names: set[str] = set()
-    for bn in bottlenecks:
-        category = bn.get("bottleneck_category", "other")
-        des = longterm.get_digital_employee_by_capability(category, industry)
-        for de in des:
-            name = de.get("name", "")
-            if name and name not in seen_de_names:
-                seen_de_names.add(name)
-                de_library.append(de)
+    log.info("Stage 8: entry", extra={
+        "assignment_id": assignment_id, "stage": "opportunities", "company": company_name,
+    })
+
+    # Fetch bottleneck records from working memory (already loaded by stage 6)
+    from src.memory.repositories.bottleneck import BottleneckRepository
+    bn_repo = BottleneckRepository()
+    bottlenecks: list[dict] = []
+    for bid in bottleneck_ids:
+        try:
+            bottlenecks.append(bn_repo.get_by_id(bid))
+        except ValueError:
+            pass
+
+    if not bottlenecks:
+        working_memory.write("opportunity_ids", [])
+        working_memory.write("roi_estimate_ids", [])
+        working_memory.write("not_applicable_rationale", "No bottlenecks to evaluate")
+        working_memory.write("current_stage", "opportunities")
+        return {
+            "assignment_id": assignment_id,
+            "opportunity_ids": [], "roi_estimate_ids": [],
+            "not_applicable": True,
+            "not_applicable_rationale": "No bottlenecks to evaluate",
+            "stage": "opportunities",
+        }
+
+    # Normalise JSONB evidence fields
+    def _parse_jsonb(v) -> list:
+        if isinstance(v, list):
+            return v
+        if isinstance(v, str):
+            try:
+                return json.loads(v)
+            except Exception:
+                return []
+        return []
 
     user_message = json.dumps(
         {
             "company": {
-                "company_name": qualified_company["company_name"],
-                "industry": industry,
+                "company_name": company_name,
+                "industry": qualified_company.get("industry", ""),
+                "company_size_estimate": business_profile.get("company_size_estimate", ""),
             },
             "bottlenecks": [
                 {
-                    "id": bn.get("id", ""),
+                    "index": i,
                     "description": bn.get("description", ""),
-                    "bottleneck_category": bn.get("bottleneck_category", ""),
+                    "bottleneck_category": bn.get("bottleneck_category", "other"),
                     "business_impact": bn.get("business_impact", ""),
                     "severity": bn.get("severity", "medium"),
                 }
-                for bn in bottlenecks
+                for i, bn in enumerate(bottlenecks)
             ],
-            "digital_employee_library": de_library[:10],
         },
         indent=2,
+        default=str,
     )
 
     raw_response = claude.complete(
         user_message=user_message,
-        system_prompt_path=_PROMPT_FILE,
+        system_prompt_text=_SYSTEM_PROMPT,
     )
 
     try:
-        response_data = json.loads(raw_response)
+        data = json.loads(strip_json_fences(raw_response))
     except json.JSONDecodeError:
-        response_data = {
-            "opportunities": [],
-            "not_applicable": True,
-            "not_applicable_rationale": "Response parse failed",
-        }
+        data = {"opportunities": [], "not_applicable_rationale": "Response parse failed"}
 
-    not_applicable = response_data.get("not_applicable", False)
-    not_applicable_rationale = response_data.get("not_applicable_rationale")
+    not_applicable_rationale = data.get("not_applicable_rationale")
+    not_applicable = bool(not_applicable_rationale and not data.get("opportunities"))
 
     opportunity_ids: list[str] = []
+    roi_estimate_ids: list[str] = []
 
-    if not not_applicable:
-        for opp in response_data.get("opportunities", []):
-            # Find the bottleneck record for confidence scoring
-            bn_id = opp.get("bottleneck_id", "")
-            linked_bn = next((b for b in bottlenecks if str(b.get("id")) == bn_id), None)
-            evidence = linked_bn.get("evidence", []) if linked_bn else []
-            confidence = float(opp.get("confidence_score") or compute_confidence(evidence))
+    for opp in data.get("opportunities", []):
+        bn_idx = opp.get("bottleneck_index", 0)
+        if not isinstance(bn_idx, int) or bn_idx >= len(bottlenecks):
+            bn_idx = 0
+        linked_bn = bottlenecks[bn_idx]
+        evidence = _parse_jsonb(linked_bn.get("evidence", []))
+        bn_id = str(linked_bn["id"])
 
-            try:
-                record = opportunity_repo.create(
-                    qualified_company_id=company_id,
-                    assignment_id=assignment_id,
-                    bottleneck_id=bn_id,
-                    digital_employee_name=opp.get("digital_employee_name", ""),
-                    recommended_capability=opp.get("recommended_capability", ""),
-                    value_dimensions=opp.get("value_dimensions", []),
-                    expected_business_outcome=opp.get("expected_business_outcome", ""),
-                    priority=opp.get("priority", "medium"),
-                    confidence_score=confidence,
-                )
-                opportunity_ids.append(record["id"])
-            except TechProductCapabilityError as e:
-                log.info(
-                    "Opportunity rejected — tech product capability name",
-                    extra={"assignment_id": assignment_id, "reason": str(e)},
-                )
+        confidence = float(opp.get("confidence_score") or compute_confidence(evidence))
 
-    # Update working memory
+        # --- Opportunity ---
+        try:
+            opp_record = opportunity_repo.create(
+                qualified_company_id=company_id,
+                assignment_id=assignment_id,
+                bottleneck_id=bn_id,
+                digital_employee_name=opp.get("digital_employee_name", ""),
+                recommended_capability=opp.get("recommended_capability", ""),
+                value_dimensions=opp.get("value_dimensions", []),
+                expected_business_outcome=opp.get("expected_business_outcome", ""),
+                priority=opp.get("priority", "medium"),
+                confidence_score=confidence,
+            )
+            opp_id = str(opp_record["id"])
+            opportunity_ids.append(opp_id)
+        except TechProductCapabilityError as e:
+            log.info("Opportunity rejected", extra={"assignment_id": assignment_id, "reason": str(e)})
+            continue
+
+        # --- ROI Estimate (embedded in same response) ---
+        roi_data = opp.get("roi", {})
+        assumptions = roi_data.get("assumptions") or ["Based on industry benchmarks"]
+        descriptions = [
+            roi_data.get("time_saved_description"),
+            roi_data.get("cost_reduction_description"),
+            roi_data.get("efficiency_gain_description"),
+            roi_data.get("revenue_opportunity_description"),
+        ]
+        if not any(d for d in descriptions):
+            descriptions[0] = "Estimated time savings from automation of manual process"
+
+        try:
+            roi_record = roi_repo.create(
+                qualified_company_id=company_id,
+                assignment_id=assignment_id,
+                opportunity_id=opp_id,
+                assumptions=assumptions,
+                confidence_score=confidence,
+                time_saved_description=roi_data.get("time_saved_description"),
+                cost_reduction_description=roi_data.get("cost_reduction_description"),
+                efficiency_gain_description=roi_data.get("efficiency_gain_description"),
+                revenue_opportunity_description=roi_data.get("revenue_opportunity_description"),
+            )
+            roi_estimate_ids.append(str(roi_record["id"]))
+        except ValueError as e:
+            log.info("ROI skipped", extra={"assignment_id": assignment_id, "reason": str(e)})
+
     working_memory.write("opportunity_ids", opportunity_ids)
-    working_memory.write("opportunity_count", len(opportunity_ids))
-    working_memory.write("not_applicable", not_applicable)
+    working_memory.write("roi_estimate_ids", roi_estimate_ids)
     working_memory.write("not_applicable_rationale", not_applicable_rationale)
     working_memory.write("current_stage", "opportunities")
 
-    log.info(
-        "Stage 8 complete",
-        extra={
-            "assignment_id": assignment_id,
-            "opportunity_count": len(opportunity_ids),
-            "not_applicable": not_applicable,
-        },
-    )
+    log.info("Stage 8 complete", extra={
+        "assignment_id": assignment_id, "company": company_name,
+        "opportunity_count": len(opportunity_ids), "roi_count": len(roi_estimate_ids),
+    })
 
     return {
         "assignment_id": assignment_id,
         "opportunity_ids": opportunity_ids,
-        "opportunity_count": len(opportunity_ids),
+        "roi_estimate_ids": roi_estimate_ids,
         "not_applicable": not_applicable,
         "not_applicable_rationale": not_applicable_rationale,
         "stage": "opportunities",

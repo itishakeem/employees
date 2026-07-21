@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 
 from src.config import Config
+from src.memory.db import get_connection
 from src.memory.repositories.assignment import AssignmentRepository
 from src.memory.repositories.icp import ICPRepository
 from src.memory.working import WorkingMemory
@@ -93,30 +94,34 @@ def receive_assignment(
     user_message = (
         "You have received a new research assignment. "
         "Here are the assignment details:\n\n"
-        + json.dumps(prompt_context, indent=2)
+        + json.dumps(prompt_context, indent=2, default=str)
         + "\n\nProduce the Research Plan as instructed."
     )
 
-    # --- Step 5: Call Claude for Research Plan ---
-    raw_plan = claude.complete(
-        user_message=user_message,
-        system_prompt_path=_PROMPT_FILE,
-    )
+    # --- Step 5: Build deterministic Research Plan (no LLM call — saves ~4K tokens) ---
+    target = assignment_input["target_industry"]
+    region = assignment_input["geographic_region"]
+    size_min = assignment_input.get("company_size_min", 10)
+    size_max = assignment_input.get("company_size_max", 500)
+    objective = assignment_input.get("research_objective", "")
 
-    # Parse the JSON response (Claude should return pure JSON per prompt instruction)
-    try:
-        research_plan = json.loads(raw_plan)
-    except json.JSONDecodeError:
-        # Tolerate minor formatting issues — wrap as a partial plan
-        research_plan = {
-            "assignment_understanding": raw_plan[:500],
-            "key_research_questions": [],
-            "discovery_strategy": "",
-            "qualification_focus": "",
-            "success_definition": "",
-            "risk_flags": ["Research Plan JSON parsing failed — review raw output"],
-            "estimated_complexity": "medium",
-        }
+    research_plan = {
+        "assignment_understanding": (
+            f"Discover {target} companies in {region} with {size_min}–{size_max} employees. "
+            f"Objective: {objective}"
+        ),
+        "key_research_questions": [
+            f"Which {target} SMBs in {region} have {size_min}–{size_max} employees?",
+            "What manual or repetitive workflows exist in their operations, sales, or admin?",
+            "Who are the key decision makers (founder, CEO, director)?",
+            "Where can a Digital Employee create measurable value?",
+        ],
+        "discovery_strategy": f"{target} companies {region} SME B2B",
+        "qualification_focus": "ICP match on size, industry, region, and B2B business model",
+        "success_definition": f"3–5 qualified {target} companies with identified AI opportunities",
+        "risk_flags": [],
+        "estimated_complexity": "medium",
+    }
 
     # --- Step 6: Persist the ResearchAssignment ---
     assignment = assignment_repo.create(
@@ -132,6 +137,14 @@ def receive_assignment(
 
     # Advance to planning stage
     assignment_repo.update_stage(assignment_id, "planning")
+
+    # Persist research_plan to DB so the orchestrator can resume after a restart
+    with get_connection() as _conn:
+        with _conn.cursor() as _cur:
+            _cur.execute(
+                "UPDATE research_assignments SET research_plan = %s::jsonb WHERE id = %s;",
+                (json.dumps(research_plan), assignment_id),
+            )
 
     # --- Step 7: Store context in working memory for downstream stages ---
     working_memory.write("assignment_id", assignment_id)
