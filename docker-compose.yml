@@ -18,13 +18,17 @@ services:
 
   api:
     build:
-      context: ./BDS-001/backend
+      context: ./backend
       dockerfile: Dockerfile
     env_file: .env
     environment:
       ALLOW_ORIGINS: ${ALLOW_ORIGINS:-http://localhost:3000}
       JWT_SECRET_KEY: ${JWT_SECRET_KEY:-change-me-in-production}
       JWT_EXPIRE_HOURS: ${JWT_EXPIRE_HOURS:-8}
+      # Override .env's POSTGRES_HOST (correct for local, non-Docker dev) —
+      # inside the compose network the database is reachable at the "postgres"
+      # service name, not localhost.
+      POSTGRES_HOST: postgres
     ports:
       - "8000:8000"
     depends_on:
@@ -66,13 +70,17 @@ services:
       dockerfile: Dockerfile
     environment:
       NEXT_PUBLIC_API_URL: http://api:8000
+      # Docker auto-sets HOSTNAME to the container ID; Next's standalone
+      # server.js binds to $HOSTNAME instead of 0.0.0.0, which breaks the
+      # in-container healthcheck (wget to localhost gets refused).
+      HOSTNAME: "0.0.0.0"
     ports:
       - "3000:3000"
     depends_on:
       api:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3000 || exit 1"]
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:3000 || exit 1"]
       interval: 15s
       timeout: 10s
       retries: 5
