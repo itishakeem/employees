@@ -1,0 +1,45 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "employee-registry-output",
+  "title": "Digital Employee Registry Entry",
+  "description": "One entry as returned by GET /api/employees, sourced from the digital_employees table which the Employee Registry keeps in sync with each employee's blueprint at startup. The dashboard renders navigation and the employee list directly from this list, per Constitution Principle XIV.",
+  "type": "object",
+  "required": ["id", "name", "mission", "status", "capabilities", "health", "version"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "description": "Stable employee id, e.g. 'bds-001', 'sdr-002'." },
+    "name": { "type": "string" },
+    "mission": { "type": "string" },
+    "status": { "type": "string", "enum": ["active", "inactive"] },
+    "capabilities": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Machine-readable capability tags, e.g. ['research', 'outreach', 'email-send']."
+    },
+    "current_assignment_id": { "type": ["string", "null"], "format": "uuid" },
+    "current_stage": { "type": ["string", "null"] },
+    "confidence_last_run": { "type": ["number", "null"] },
+    "reports_generated": { "type": "integer", "minimum": 0 },
+    "responsibilities": { "type": "array", "items": { "type": "string" } },
+    "health": { "type": "string", "enum": ["ok", "degraded", "error"] },
+    "version": { "type": "string", "description": "The employee blueprint's own version string." },
+    "pending_approvals": { "type": "integer", "minimum": 0, "description": "Count of approvals with status=pending and employee_id = this employee, for the dashboard status card." }
+  },
+  "examples": [
+    {
+      "id": "sdr-002",
+      "name": "Sales Development Representative",
+      "mission": "Turn qualified Business Discovery Reports into personalized, evidence-based outreach that books meetings without ever contacting a client without human sign-off.",
+      "status": "active",
+      "capabilities": ["outreach", "email-send", "sequencing"],
+      "current_assignment_id": null,
+      "current_stage": null,
+      "confidence_last_run": 0.82,
+      "reports_generated": 0,
+      "responsibilities": ["Generate personalized cold emails", "Track outreach lifecycle"],
+      "health": "ok",
+      "version": "1.0.0",
+      "pending_approvals": 3
+    }
+  ]
+}

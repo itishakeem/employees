@@ -1,0 +1,48 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "description": "TechNova Digital Employee Offer Library. Loaded into sdr_knowledge table by sdr/tools/load_offer_library.py.",
+  "version": "1.0",
+  "updated_at": "2026-07-21",
+  "offers": [
+    {
+      "name": "Data Processing Employee",
+      "description": "Automates high-volume data entry, reconciliation, and transformation tasks. Eliminates manual handling of invoices, purchase orders, and financial documents end-to-end.",
+      "keywords": ["data", "processing", "reconciliation", "invoice", "finance", "accounting", "manual", "entry", "document", "purchase", "order", "payroll"]
+    },
+    {
+      "name": "Business Discovery Specialist",
+      "description": "Conducts AI-powered market research and prospect intelligence gathering. Identifies qualified companies, decision makers, and business pain points from public data sources.",
+      "keywords": ["research", "discovery", "prospect", "intelligence", "market", "qualify", "pipeline", "crm", "lead", "sales", "outreach"]
+    },
+    {
+      "name": "Sales Development Representative",
+      "description": "Generates personalised multi-channel outreach campaigns from Business Discovery Reports. Writes cold emails, LinkedIn messages, and follow-up sequences tailored to each prospect.",
+      "keywords": ["sales", "outreach", "email", "linkedin", "sequence", "personalisation", "campaign", "follow-up", "cold", "sdr", "prospect"]
+    },
+    {
+      "name": "Customer Support Employee",
+      "description": "Handles tier-1 customer queries, ticket routing, and FAQ responses across email, chat, and helpdesk platforms. Escalates complex issues to human agents with full context.",
+      "keywords": ["support", "customer", "helpdesk", "ticket", "query", "chat", "response", "escalation", "service", "faq", "resolution"]
+    },
+    {
+      "name": "HR Onboarding Employee",
+      "description": "Automates employee onboarding workflows including document collection, system provisioning requests, training scheduling, and compliance checklist management.",
+      "keywords": ["hr", "onboarding", "employee", "hiring", "compliance", "training", "document", "workflow", "checklist", "provisioning"]
+    },
+    {
+      "name": "Operations Reporting Employee",
+      "description": "Aggregates operational data from multiple systems and generates structured weekly and monthly reports. Replaces manual spreadsheet compilation and data wrangling.",
+      "keywords": ["operations", "reporting", "report", "dashboard", "spreadsheet", "weekly", "monthly", "kpi", "metrics", "aggregation", "data", "manual"]
+    },
+    {
+      "name": "Procurement Employee",
+      "description": "Manages supplier communication, purchase order generation, and inventory reorder workflows. Tracks approvals and flags exceptions for human review.",
+      "keywords": ["procurement", "supplier", "purchase", "order", "inventory", "reorder", "approval", "supply", "chain", "vendor", "quote"]
+    },
+    {
+      "name": "Compliance Monitoring Employee",
+      "description": "Continuously monitors regulatory changes, flags policy gaps, and generates compliance reports for audits. Integrates with document management and CRM systems.",
+      "keywords": ["compliance", "regulatory", "audit", "policy", "monitoring", "risk", "legal", "documentation", "reporting", "governance"]
+    }
+  ]
+}

@@ -1,0 +1,78 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "outreach-campaign-input",
+  "title": "Outreach Campaign Input",
+  "description": "Input payload to trigger SDR-002 outreach generation for a Business Discovery Report.",
+  "type": "object",
+  "required": ["bdr_report_id", "campaign_settings"],
+  "additionalProperties": false,
+  "properties": {
+    "bdr_report_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "UUID of the Business Discovery Report produced by BDS-001."
+    },
+    "decision_maker_override": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Optional: UUID of a specific decision_maker record to target. If omitted, SDR-002 selects the primary decision maker from the BDR."
+    },
+    "campaign_settings": {
+      "type": "object",
+      "required": ["tone", "meeting_booking_url"],
+      "additionalProperties": false,
+      "properties": {
+        "tone": {
+          "type": "string",
+          "enum": ["professional", "friendly", "assertive"],
+          "description": "Tone configuration applied uniformly across all generated outreach."
+        },
+        "meeting_booking_url": {
+          "type": "string",
+          "format": "uri",
+          "description": "URL embedded in call-to-action elements of email and LinkedIn messages."
+        },
+        "confidence_threshold_override": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 100,
+          "description": "Optional: Override the default confidence threshold (65) for this campaign only."
+        },
+        "channels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "enum": ["email", "linkedin", "contact_form"]
+          },
+          "uniqueItems": true,
+          "default": ["email", "linkedin"],
+          "description": "Outreach channels to generate content for. Defaults to email + linkedin."
+        },
+        "icp_definition_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "Optional: Reference to an ICP definition record. If omitted, uses the active default ICP."
+        },
+        "offer_library_version": {
+          "type": "string",
+          "description": "Optional: Specific version of the TechNova Offer Library to use. Defaults to current active version."
+        },
+        "outreach_rules": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Optional: Additional outreach rules to inject into generation prompts (e.g., 'Do not mention competitor X')."
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "bdr_report_id": "550e8400-e29b-41d4-a716-446655440000",
+      "campaign_settings": {
+        "tone": "professional",
+        "meeting_booking_url": "https://cal.technova.ai/book",
+        "channels": ["email", "linkedin"]
+      }
+    }
+  ]
+}

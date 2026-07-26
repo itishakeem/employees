@@ -1,0 +1,161 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "crm-activity-record-output",
+  "title": "CRM Activity Record Output",
+  "description": "Structured CRM activity record produced by SDR-002 Stage 8 for downstream CRM Employee consumption.",
+  "type": "object",
+  "required": [
+    "id", "campaign_id", "company_name", "channels_used",
+    "message_types_generated", "outreach_summary", "approval_status",
+    "send_status", "meeting_booked", "created_at"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Unique CRM activity record identifier."
+    },
+    "campaign_id": {
+      "type": "string",
+      "format": "uuid",
+      "description": "Parent outreach campaign."
+    },
+    "company_name": {
+      "type": "string",
+      "description": "Prospect company name."
+    },
+    "company_industry": {
+      "type": ["string", "null"],
+      "description": "Prospect company industry from BDR."
+    },
+    "decision_maker_name": {
+      "type": ["string", "null"],
+      "description": "Name of the targeted decision maker. Null if only role-based outreach was possible."
+    },
+    "decision_maker_role": {
+      "type": ["string", "null"],
+      "description": "Role/title of the targeted decision maker."
+    },
+    "decision_maker_email": {
+      "type": ["string", "null"],
+      "format": "email"
+    },
+    "decision_maker_linkedin": {
+      "type": ["string", "null"],
+      "format": "uri"
+    },
+    "channels_used": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["email", "linkedin", "contact_form"]
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Outreach channels for which content was generated."
+    },
+    "message_types_generated": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": ["cold_email", "linkedin_connection", "linkedin_followup", "email_followup_1", "email_followup_2", "email_breakup", "call_notes"]
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "outreach_summary": {
+      "type": "string",
+      "description": "Generated narrative summary of the outreach campaign for CRM notes field."
+    },
+    "primary_bottleneck": {
+      "type": "string",
+      "description": "The main business problem addressed in the outreach (from BDR)."
+    },
+    "ai_opportunity": {
+      "type": "string",
+      "description": "The TechNova Digital Employee opportunity identified and referenced in outreach."
+    },
+    "outreach_confidence_score": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "approval_status": {
+      "type": "string",
+      "enum": ["pending_approval", "ready_to_send", "rejected"],
+      "description": "Overall campaign approval status at time of CRM record generation."
+    },
+    "approved_messages_count": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Number of messages in approved or edited state."
+    },
+    "send_status": {
+      "type": "string",
+      "enum": ["pending", "sent", "partially_sent"],
+      "description": "Whether approved messages have been marked as sent."
+    },
+    "response_status": {
+      "type": ["string", "null"],
+      "enum": ["replied_positive", "replied_negative", "no_reply", null],
+      "description": "Updated by the Sales team after outreach is sent."
+    },
+    "meeting_booked": {
+      "type": "boolean",
+      "default": false,
+      "description": "Updated by the Sales team when a meeting is confirmed."
+    },
+    "follow_up_schedule": {
+      "type": ["array", "null"],
+      "items": {
+        "type": "object",
+        "properties": {
+          "step": { "type": "integer" },
+          "message_type": { "type": "string" },
+          "recommended_send_day": { "type": "integer" }
+        }
+      },
+      "description": "The generated follow-up schedule for this campaign."
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    }
+  },
+  "examples": [
+    {
+      "id": "7c9e6679-7425-40de-944b-e07fc1f90ae7",
+      "campaign_id": "550e8400-e29b-41d4-a716-446655440000",
+      "company_name": "Acme Corp",
+      "company_industry": "Manufacturing",
+      "decision_maker_name": "Sarah Thompson",
+      "decision_maker_role": "Head of Finance",
+      "decision_maker_email": "s.thompson@acmecorp.com",
+      "decision_maker_linkedin": "https://linkedin.com/in/sarah-thompson-acme",
+      "channels_used": ["email", "linkedin"],
+      "message_types_generated": ["cold_email", "linkedin_connection", "linkedin_followup", "email_followup_1", "email_followup_2", "email_breakup", "call_notes"],
+      "outreach_summary": "Personalized outreach campaign for Acme Corp targeting Sarah Thompson (Head of Finance). Primary pain point: manual invoice reconciliation consuming 15hrs/week. Proposed solution: TechNova Data Processing Employee. Outreach includes cold email, LinkedIn connection, 2 follow-ups, break-up message, and call preparation notes.",
+      "primary_bottleneck": "Manual invoice reconciliation consuming ~15 hours per week across 3 regional finance teams",
+      "ai_opportunity": "TechNova Data Processing Employee — automated invoice reconciliation and approval workflow",
+      "outreach_confidence_score": 78,
+      "approval_status": "ready_to_send",
+      "approved_messages_count": 7,
+      "send_status": "pending",
+      "response_status": null,
+      "meeting_booked": false,
+      "follow_up_schedule": [
+        { "step": 0, "message_type": "cold_email", "recommended_send_day": 0 },
+        { "step": 1, "message_type": "email_followup_1", "recommended_send_day": 3 },
+        { "step": 2, "message_type": "email_followup_2", "recommended_send_day": 7 },
+        { "step": 3, "message_type": "email_breakup", "recommended_send_day": 14 }
+      ],
+      "created_at": "2026-07-21T10:30:00Z",
+      "updated_at": "2026-07-21T10:45:00Z"
+    }
+  ]
+}

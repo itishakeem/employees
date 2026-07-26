@@ -1,0 +1,64 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "unified-approval-output",
+  "title": "Unified Approval Queue Entry",
+  "description": "One entry as returned by GET /api/approvals. Replaces per-employee approval surfaces (SDR's per-campaign message list, BDS-001's broken /api/escalations) with a single cross-employee queue, per Constitution Principle XV.",
+  "type": "object",
+  "required": ["id", "employee_id", "kind", "status", "subject", "created_at"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "type": "string", "format": "uuid" },
+    "employee_id": { "type": "string", "description": "Which digital employee raised this, e.g. 'bds-001', 'sdr-002'." },
+    "kind": {
+      "type": "string",
+      "enum": ["bds_escalation", "sdr_outreach_message"],
+      "description": "Discriminator for context's shape. New employees add new kinds without a schema migration to this table."
+    },
+    "status": { "type": "string", "enum": ["pending", "approved", "edited", "rejected", "retry_requested"] },
+    "subject": { "type": "string", "description": "Short human-readable label for the queue row." },
+    "confidence": { "type": ["number", "null"], "minimum": 0, "maximum": 1 },
+    "context": {
+      "type": "object",
+      "description": "Kind-specific payload (message preview + campaign/message ids for sdr_outreach_message; escalation reason + assignment reference for bds_escalation).",
+      "additionalProperties": true
+    },
+    "requested_by": { "type": ["string", "null"] },
+    "resolved_by": { "type": ["string", "null"], "format": "uuid" },
+    "resolved_at": { "type": ["string", "null"], "format": "date-time" },
+    "resolution_note": { "type": ["string", "null"] },
+    "created_at": { "type": "string", "format": "date-time" },
+    "updated_at": { "type": "string", "format": "date-time" }
+  },
+  "examples": [
+    {
+      "id": "b7e2c1a0-1111-4a2b-9c3d-000000000001",
+      "employee_id": "sdr-002",
+      "kind": "sdr_outreach_message",
+      "status": "pending",
+      "subject": "Cold email — Acme Corp",
+      "confidence": 0.82,
+      "context": { "campaign_id": "c-1", "message_id": "m-1", "message_type": "cold_email", "preview": "Hi Sarah, ..." },
+      "requested_by": "sdr-002",
+      "resolved_by": null,
+      "resolved_at": null,
+      "resolution_note": null,
+      "created_at": "2026-07-23T10:00:00Z",
+      "updated_at": "2026-07-23T10:00:00Z"
+    },
+    {
+      "id": "b7e2c1a0-1111-4a2b-9c3d-000000000002",
+      "employee_id": "bds-001",
+      "kind": "bds_escalation",
+      "status": "pending",
+      "subject": "Low-confidence discovery — Globex Inc.",
+      "confidence": 0.41,
+      "context": { "assignment_id": "a-1", "reason": "Decision maker identity missing" },
+      "requested_by": "bds-001",
+      "resolved_by": null,
+      "resolved_at": null,
+      "resolution_note": null,
+      "created_at": "2026-07-23T09:00:00Z",
+      "updated_at": "2026-07-23T09:00:00Z"
+    }
+  ]
+}

@@ -1,0 +1,63 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "approval-decision-request",
+  "title": "Approval Decision Request",
+  "description": "Human reviewer's approval action on a single OutreachMessage. Posted to POST /api/outreach/campaigns/{id}/messages/{msg_id}/{action}.",
+  "type": "object",
+  "required": ["decision"],
+  "additionalProperties": false,
+  "properties": {
+    "decision": {
+      "type": "string",
+      "enum": ["approved", "edited", "rejected", "regenerated"],
+      "description": "The reviewer's verdict on this message."
+    },
+    "edited_content": {
+      "type": ["object", "null"],
+      "description": "Required when decision = edited. Must be a complete replacement of the message content (same schema as OutreachMessage.content for this message_type). Ignored for all other decision values.",
+      "additionalProperties": true
+    },
+    "notes": {
+      "type": ["string", "null"],
+      "maxLength": 1000,
+      "description": "Optional reviewer comment (reason for rejection, guidance for regeneration, etc.)."
+    }
+  },
+  "if": {
+    "properties": { "decision": { "const": "edited" } },
+    "required": ["decision"]
+  },
+  "then": {
+    "required": ["edited_content"],
+    "properties": {
+      "edited_content": { "type": "object", "minProperties": 1 }
+    }
+  },
+  "examples": [
+    {
+      "decision": "approved"
+    },
+    {
+      "decision": "edited",
+      "edited_content": {
+        "subject": "How Acme Corp reduced manual data entry by 60%",
+        "opening": "Hi Sarah,",
+        "observation": "I noticed Acme Corp relies heavily on manual invoice processing across three regional offices.",
+        "bottleneck": "Manual reconciliation is consuming approximately 15 hours per week across your finance team.",
+        "ai_opportunity": "TechNova's Data Processing Employee could automate this reconciliation workflow end-to-end.",
+        "expected_outcome": "Finance teams in similar roles report saving 12–15 hours per week after implementation.",
+        "cta": "Would a 20-minute call this week make sense to explore whether this fits your setup?",
+        "closing": "Best regards,\nAlex Chen\nTechNova"
+      },
+      "notes": "Softened the tone and made the ROI claim a range rather than a specific figure."
+    },
+    {
+      "decision": "rejected",
+      "notes": "Company is already a TechNova client — do not outreach."
+    },
+    {
+      "decision": "regenerated",
+      "notes": "The opening was too formal for this contact. Try a more conversational approach."
+    }
+  ]
+}

@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "unified-approval-decision-request",
+  "title": "Unified Approval Decision Request",
+  "description": "Posted to POST /api/approvals/{id}/decision. Generalizes the existing SDR-only approval-decision-request contract to be kind-agnostic, so the same endpoint and UI serve every employee's approval kind.",
+  "type": "object",
+  "required": ["decision"],
+  "additionalProperties": false,
+  "properties": {
+    "decision": {
+      "type": "string",
+      "enum": ["approved", "edited", "rejected", "retry_requested"],
+      "description": "The operator's verdict on this approval."
+    },
+    "edited_context": {
+      "type": ["object", "null"],
+      "description": "Required when decision = edited. Complete replacement of the approval's context payload for kinds that support editing (e.g. sdr_outreach_message content). Ignored for other decision values.",
+      "additionalProperties": true
+    },
+    "notes": {
+      "type": ["string", "null"],
+      "maxLength": 1000,
+      "description": "Optional operator comment: reason for rejection, guidance for retry, or edit rationale."
+    }
+  },
+  "if": {
+    "properties": { "decision": { "const": "edited" } },
+    "required": ["decision"]
+  },
+  "then": {
+    "required": ["edited_context"],
+    "properties": { "edited_context": { "type": "object", "minProperties": 1 } }
+  },
+  "examples": [
+    { "decision": "approved" },
+    {
+      "decision": "edited",
+      "edited_context": { "preview": "Hi Sarah, I noticed Acme Corp's finance team..." },
+      "notes": "Softened the tone."
+    },
+    { "decision": "rejected", "notes": "Company is already a TechNova client." },
+    { "decision": "retry_requested", "notes": "Opening was too formal — try a more conversational angle." }
+  ]
+}
